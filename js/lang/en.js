@@ -200,10 +200,10 @@ export default {
     difficulty: 'Difficulty', diff: { konnyu: ['Easy', 'More starting money, cheaper upkeep, mild storms.'], kozepes: ['Normal', 'Farm sensibly and your land will prosper.'], nehez: ['Hard', 'Little money, high costs, fierce storms. No savings means bankruptcy.'] }, begin: 'Let\'s go!',
     thisSeason: x => `This season: ${x}`, noMoves: 'No transactions yet.',
 
-    music: 'Music', dof: 'Miniature effect (depth of field)', cuts: 'Cinematic shots when idle',
+    music: 'Music', dof: 'Miniature effect (depth of field)', cuts: 'Cinematic shots when idle', fps: 'Show frames per second',
     daytime: 'Time of day', daytimes: { auto: 'Changes by itself', nap: 'Always day', alkony: 'Always dusk', ej: 'Always night' },
     graphics: 'Graphics', levels: { auto: 'Automatic', magas: 'High', kozepes: 'Medium', alacsony: 'Low' },
-    grassNote: 'Grass and crop density changes the next time you open the game.',
+    grassNote: 'On Automatic, the game picks the sharpest picture your device can keep smooth.',
     controls: 'Controls', controlsMouse: 'Mouse: drag to move, right button to rotate, wheel to zoom. Touch: one finger to move, two fingers to zoom and rotate.',
     controlsKeys: 'Keys: W A S D to move, Q E to rotate, space to pause, 1–4 for cameras, H to hide the interface, P for photo mode, Esc to cancel.',
     saving: 'Saving', savingText: 'The game saves itself in this browser every game day. Use the save code to move it to another device.',

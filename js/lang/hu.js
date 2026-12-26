@@ -201,10 +201,10 @@ export default {
     difficulty: 'Nehézség', diff: { konnyu: ['Könnyű', 'Több kezdőpénz, olcsóbb fenntartás, enyhe viharok.'], kozepes: ['Közepes', 'Ésszel gazdálkodva szépen gyarapszik a tanya.'], nehez: ['Nehéz', 'Kevés pénz, drága üzem, erős viharok. Tartalék nélkül csőd.'] }, begin: 'Kezdjük!',
     thisSeason: x => `Ez az évszak: ${x}`, noMoves: 'Még nem volt mozgás.',
 
-    music: 'Zene', dof: 'Makett-hatás (mélységélesség)', cuts: 'Filmes közbevágások tétlenségkor',
+    music: 'Zene', dof: 'Makett-hatás (mélységélesség)', cuts: 'Filmes közbevágások tétlenségkor', fps: 'Képkocka/másodperc kijelzése',
     daytime: 'Napszak', daytimes: { auto: 'Magától változik', nap: 'Mindig nappal', alkony: 'Mindig alkonyat', ej: 'Mindig éjszaka' },
     graphics: 'Grafika', levels: { auto: 'Automatikus', magas: 'Magas', kozepes: 'Közepes', alacsony: 'Alacsony' },
-    grassNote: 'A fű és a növények sűrűsége a következő megnyitáskor változik.',
+    grassNote: 'Automatikus módban a játék a legélesebb képet választja, amelyet a géped még simán bír.',
     controls: 'Irányítás', controlsMouse: 'Egér: húzás mozgat, jobb gomb forgat, görgő közelít. Érintés: egy ujj mozgat, két ujj közelít és forgat.',
     controlsKeys: 'Billentyűk: W A S D mozgás, Q E forgatás, szóköz szünet, 1–4 kamera, H elrejti a felületet, P fotó mód, Esc mégse.',
     saving: 'Mentés', savingText: 'A játék naponta magától ment ebbe a böngészőbe. Másik gépre a mentéskóddal viheted át.',

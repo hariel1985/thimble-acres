@@ -5,6 +5,7 @@ import { MACHINES, HAND } from './data.js';
 import { Kit, mesh, matProp } from './kit.js';
 import { person } from './models.js';
 
+
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const NESTS = [[-1.12, -0.1], [-0.42, -0.16], [1.16, -0.75], [1.1, 0.95], [-1.05, 1.12]];      // fészkek a tyúkudvar közepéhez képest
 const PATH = [[13.5, 1.2], [2.4, 1.2], [0.55, 0.75]];                                          // a vendég az úton jön, és az udvaron áll meg
@@ -15,8 +16,7 @@ export class Folk {
     Object.assign(this, { scene, sim, fx, life, t: 0, can: 0, pour: 0, cast: null, guest: null, fox: null });
     const n = new Kit(); n.cyl(0.095, 0.07, 0.035, '#d9b45c', 0, 0, 0, { seg: 12 }); n.cyl(0.07, 0.06, 0.012, '#b8903c', 0, 0.03, 0, { seg: 12 }); for (const [x, z, c] of [[-0.028, 0, '#fbf1e0'], [0.03, 0.02, '#f0d3ae'], [0, -0.035, '#fffaf0']]) n.ball(0.032, c, x, 0.05, z, { s: [0.85, 1.1, 0.85], seg: 10, seg2: 7 });
     this.nests = new THREE.InstancedMesh(n.geo(), matProp, 60); this.nests.count = 0; this.nests.castShadow = this.nests.receiveShadow = true; this.nests.frustumCulled = false; scene.add(this.nests);
-    const c = new Kit(); c.cyl(0.045, 0.05, 0.085, '#3f8f86', 0, -0.045, 0, { seg: 12 }); c.rod([0, -0.02, 0.04], [0, 0.045, 0.13], 0.01, '#3f8f86'); c.cyl(0.02, 0.014, 0.015, '#3f8f86', 0, 0.04, 0.135, { r: [0.9, 0, 0] }); c.rod([0, 0.04, -0.03], [0, 0.075, 0.02], 0.007, '#2c6a63');
-    this.canMesh = mesh(c.build()); this.canMesh.position.set(0, -0.225, 0.01); this.canMesh.visible = false; life.f.mesh.userData.la.add(this.canMesh);
+    life.f.fig.hold.visible = false;
     const r = new Kit(); r.rod([0, 0, 0], [0, 0.42, 0.52], 0.011, '#8a6242', { r2: 0.004 }); r.cyl(0.02, 0.02, 0.03, '#2a2b30', 0, 0.03, 0.05, { r: [0, 0, Math.PI / 2] }); this.rod = mesh(r.build()); this.rod.visible = false; scene.add(this.rod);
     const b = new Kit(); b.ball(0.035, '#d3382b', 0, 0.012, 0); b.ball(0.034, '#ffffff', 0, -0.008, 0); b.rod([0, 0, 0], [0, 0.08, 0], 0.006, '#d3382b'); this.bob = mesh(b.build()); this.bob.visible = false; scene.add(this.bob);
     this.line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(27), 3)), new THREE.LineBasicMaterial({ color: '#f4f4f4', transparent: true, opacity: 0.75 })); this.line.frustumCulled = false; this.line.visible = false; scene.add(this.line);
@@ -36,14 +36,14 @@ export class Folk {
   // --- vendég -------------------------------------------------------------
   greet() {
     const v = this.sim.visit, g = this.guest; if (g && (!v || g.id !== v.who)) { g.away = true; g.leg = Math.min(g.leg, 2); }
-    if (v && g?.id !== v.who) { if (g) this.scene.remove(g.mesh); const m = person(v.who); m.position.set(...[PATH[0][0], 0, PATH[0][1]]); this.scene.add(m); this.guest = { id: v.who, mesh: m, x: PATH[0][0], z: PATH[0][1], h: -Math.PI / 2, v: 0, phase: 0, leg: 1, wave: 0, k: v.who === 'bence' ? 1.25 : v.who === 'pista' ? 0.8 : 1 }; }
+    if (v && g?.id !== v.who) { if (g) this.scene.remove(g.mesh); const fig = person(v.who), m = fig.g; m.position.set(...[PATH[0][0], 0, PATH[0][1]]); this.scene.add(m); this.guest = { id: v.who, fig, mesh: m, x: PATH[0][0], z: PATH[0][1], h: -Math.PI / 2, v: 0, phase: 0, leg: 1, wave: 0, k: v.who === 'bence' ? 1.25 : v.who === 'pista' ? 0.8 : 1 }; }
   }
   moveGuest(dt, fast) {
-    const g = this.guest; if (!g) return; const f = this.life.f, u = g.mesh.userData; let want = 0, face = null; const goal = g.away ? PATH[Math.max(0, g.leg - 1)] : PATH[g.leg];
+    const g = this.guest; if (!g) return; const f = this.life.f; let want = 0, face = null; const goal = g.away ? PATH[Math.max(0, g.leg - 1)] : PATH[g.leg];
     if (goal) { const dx = goal[0] - g.x, dz = goal[1] - g.z, d = Math.hypot(dx, dz); face = Math.atan2(dx, dz); want = 1.35 * g.k * fast; if (d < 0.12 * fast) { g.leg += g.away ? -1 : 1; if (g.away && g.leg < 1) { this.scene.remove(g.mesh); this.guest = null; return; } if (!g.away && g.leg === 3) g.wave = 2; } }
     else { const d = Math.hypot(f.x - g.x, f.z - g.z); face = d < 4 ? Math.atan2(f.x - g.x, f.z - g.z) : 0.45; if (Math.random() < dt * 0.12) g.wave = 1.4; }
     g.h += wrap(face - g.h) * Math.min(1, dt * 6); g.v += (want - g.v) * Math.min(1, dt * 8); g.x += Math.sin(g.h) * g.v * dt; g.z += Math.cos(g.h) * g.v * dt; g.phase += g.v * dt * 9.5; g.wave = Math.max(0, g.wave - dt);
-    const sw = Math.sin(g.phase) * Math.min(0.7, g.v * 0.5); g.mesh.position.set(g.x, 0.02 + footing(g.x, g.z) + Math.abs(Math.sin(g.phase)) * Math.min(1, g.v) * 0.018, g.z); g.mesh.rotation.y = g.h; u.ll.rotation.x = sw; u.rl.rotation.x = -sw; u.la.rotation.x = -sw * 0.8; u.ra.rotation.x = g.wave > 0 ? -2.7 : sw * 0.8; u.ra.rotation.z = g.wave > 0 ? 0.3 + Math.sin(this.t * 12) * 0.3 : 0.1; u.head.rotation.y = want ? 0 : Math.sin(this.t * 0.7) * 0.25;
+    g.mesh.position.set(g.x, 0.008 + footing(g.x, g.z) + Math.abs(Math.sin(g.phase)) * Math.min(1, g.v) * 0.014, g.z); g.mesh.rotation.y = g.h; g.fig.update(this.t + 7, dt, g.v, { ph: g.phase, wave: g.wave > 0 });
   }
 
   // --- róka ---------------------------------------------------------------
@@ -83,7 +83,7 @@ export class Folk {
     c.t += dt * run; if (!c.up && c.t > c.bite) { c.up = true; c.t = 0; this.splash(c.at, 6); this.onBite?.(); } else if (c.up && c.t > 1.5) { Object.assign(c, { up: false, t: 0, bite: 1.5 + Math.random() * 3 }); this.onMiss?.(); }
     const s = Math.sin(f.h), k = Math.cos(f.h), x = f.x - k * 0.13 + s * 0.14, z = f.z + s * 0.13 + k * 0.14, y = f.y + 0.36, tip = [x + s * 0.52, y + 0.42 - (c.up ? 0.07 + Math.sin(this.t * 40) * 0.02 : 0), z + k * 0.52], by = WATER_Y + (c.up ? -0.02 + Math.sin(this.t * 26) * 0.035 : 0.03 + Math.sin(this.t * 2.4) * 0.012);
     this.rod.position.set(x, y, z); this.rod.rotation.set(c.up ? 0.12 : 0, f.h, 0, 'YXZ'); this.bob.position.set(c.at[0], by, c.at[1]); const p = this.line.geometry.attributes.position; for (let i = 0; i < 9; i++) { const t = i / 8; p.setXYZ(i, tip[0] + (c.at[0] - tip[0]) * t, tip[1] + (by + 0.07 - tip[1]) * t - (c.up ? 0 : Math.sin(t * Math.PI) * 0.1), tip[2] + (c.at[1] - tip[2]) * t); } p.needsUpdate = true;
-    f.mesh.userData.ra.rotation.x = -1.15;
+    f.act = { r: -1.0 };
   }
 
   // --- teendők a gazda körül --------------------------------------------------
@@ -105,10 +105,10 @@ export class Folk {
   water(q) { this.can--; this.pour = 0.75; this.sim.water(q); const f = this.life.f; for (let i = 0; i < 26; i++) this.fx.spawn('viz', f.x + Math.sin(f.h) * 0.3 + (Math.random() - 0.5) * 0.12, f.y + 0.36, f.z + Math.cos(f.h) * 0.3 + (Math.random() - 0.5) * 0.12, Math.sin(f.h) * (0.5 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.7, 0.3 + Math.random() * 0.5, Math.cos(f.h) * (0.5 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.7, 1.1); }
 
   update(dt, simDt) {
-    this.t += dt; const s = this.sim, run = simDt > 0 ? 1 : 0, u = this.life.f.mesh.userData; let n = 0;
+    this.t += dt; const s = this.sim, run = simDt > 0 ? 1 : 0, f = this.life.f, can = f.fig.hold; let n = 0;
     for (const b of s.buildings) if (b.type === 'tyuk') for (let i = 0; i < (s.nests[b.id] || 0) && n < 60; i++) { const [x, z] = this.nestAt(b, i); this.nests.setMatrixAt(n++, M.makeRotationY(i * 1.7).setPosition(x, 0.03, z)); }
     this.nests.count = n; this.nests.instanceMatrix.needsUpdate = true;
     this.moveGuest(dt * run, clamp(simDt / dt * 0.6, 1, 2.5)); this.moveFox(dt, run); this.moveLine(dt, run); this.flags.visible = !!s.fair;
-    this.pour = Math.max(0, this.pour - dt); this.canMesh.visible = this.life.walking && (this.can > 0 || this.pour > 0); if (this.canMesh.visible && this.pour > 0) { u.la.rotation.x = -1.25; this.canMesh.rotation.x = 0.7; } else this.canMesh.rotation.x = this.pour ? 0.7 : -u.la.rotation.x;
+    this.pour = Math.max(0, this.pour - dt); can.visible = this.life.walking && !this.cast && (this.can > 0 || this.pour > 0); if (can.visible && this.pour > 0) f.act = { r: -0.95, fr: -0.35, pour: true };
   }
 }

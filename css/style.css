@@ -1,7 +1,7 @@
 :root{color-scheme:light;--ind:#22347a;--ind2:#3049a6;--dk:#141e4d;--w:#fff;--pap:#d0331f;--halv:#edf0fc;--vonal:#cfd6f2;--t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);
 --minta:radial-gradient(circle at 25% 25%,#ffffff2e 1.3px,#0000 1.7px),radial-gradient(circle at 75% 75%,#ffffff2e 1.3px,#0000 1.7px)}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;background:#f3b7a6;overscroll-behavior:none}
+html,body{height:100%;margin:0;overflow:hidden;background:#d9cdb8;overscroll-behavior:none}
 body{font:500 16px/1.45 "Nunito Sans",system-ui,sans-serif;color:var(--dk);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,.penz b{font-family:"Paytone One","Nunito Sans",sans-serif;font-weight:400;line-height:1.08;margin:0}
 button{font:inherit;font-weight:700;color:inherit;border:0;background:none;cursor:pointer;border-radius:12px;padding:0}
@@ -129,3 +129,7 @@ dialog{border:0;border-radius:22px;padding:0;max-width:min(440px,calc(100% - 32p
 }
 @media(max-height:480px) and (min-width:560px){#panel{max-height:calc(100% - 90px);top:8px;bottom:auto;left:auto;right:8px;width:340px;z-index:7}.cel{display:none}.eszk button{height:48px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* képkocka-számláló */
+#fps{position:fixed;left:50%;top:calc(8px + var(--t));transform:translateX(-50%);background:var(--dk);color:#fff;border-radius:9px;padding:3px 10px;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none;z-index:6}
+@media (max-width:820px){#fps{left:12px;top:calc(134px + var(--t));transform:none}}

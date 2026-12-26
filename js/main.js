@@ -1,6 +1,5 @@
 // Összefogja a szimulációt, a látványt, a kamerát és a kezelőfelületet.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Sim } from './sim.js';
 import { Fleet } from './fleet.js';
 import { HALF, PLOT, POND, edge, height, ground, plotAt, clamp, toTile, tileX, idx, bridgeHeight, waterField } from './map.js';
@@ -18,6 +17,7 @@ import { Rig, MODES } from './camera.js';
 import { Sound } from './audio.js';
 import { makeThumbs } from './thumbs.js';
 import { UI } from './ui.js';
+import { LEVEL } from './makett/pool.js';
 import { Photo } from './photo.js';
 import { Guide } from './guide.js';
 import { clean, pack, unpack, dailyOpt, isDay, today } from './share.js';
@@ -30,27 +30,30 @@ const breathe = () => new Promise(r => setTimeout(r, 0)), progress = p => { $('t
 
 // mp: legfeljebb ennyi millió képpont készül, akármekkora is a kijelző; sh: hány képkockánként frissül az árnyék
 const QUALITY = {
-  magas: { shadow: 3072, grass: 10, crop: 1, rain: 1200, msaa: 4, taps: 22, pr: 2, mp: 3.2, sh: 1 },
-  kozepes: { shadow: 2048, grass: 6, crop: 1, rain: 800, msaa: 2, taps: 16, pr: 1.5, mp: 1.5, sh: 2 },
-  alacsony: { shadow: 1024, grass: 3, crop: 0.5, rain: 400, msaa: 0, taps: 10, pr: 1.15, mp: 0.9, sh: 3 },
+  magas: { lod: 'opt', shadow: 4096, rain: 1200, msaa: 4, taps: 56, aoN: 10, pr: 2, mp: 3.2, sh: 1 },
+  kozepes: { lod: 'opt', shadow: 4096, rain: 800, msaa: 4, taps: 40, aoN: 8, pr: 1.75, mp: 2.2, sh: 1 },
+  alacsony: { lod: 'phone', shadow: 2048, rain: 400, msaa: 2, taps: 26, aoN: 6, pr: 1.5, mp: 1.5, sh: 1 },
 };
 
 // automatikus módban ezeken a lépcsőkön halad lefelé, ha a gép nem bírja (más programok miatt sem)
-const STEPS = [{ mp: 1.5, msaa: 2, sh: 2, cap: 60, dof: 1, ao: 1 }, { mp: 1.0, msaa: 2, sh: 3, cap: 60, dof: 1, ao: 1 }, { mp: 0.75, msaa: 0, sh: 4, cap: 30, dof: 1, ao: 0 }, { mp: 0.55, msaa: 0, sh: 6, cap: 30, dof: 0, ao: 0 }];
+const STEPS = [{ mp: 3.2, msaa: 4, sh: 1, cap: 60, dof: 1, ao: 1 }, { mp: 2.2, msaa: 4, sh: 1, cap: 60, dof: 1, ao: 1 }, { mp: 1.5, msaa: 2, sh: 1, cap: 60, dof: 1, ao: 1 }, { mp: 1.0, msaa: 2, sh: 2, cap: 60, dof: 1, ao: 1 }, { mp: 0.75, msaa: 0, sh: 3, cap: 30, dof: 1, ao: 0 }, { mp: 0.55, msaa: 0, sh: 4, cap: 30, dof: 0, ao: 0 }];
+const TOUCH_STEP = 2;
+// a tükröződő műterem: puha ablakfény balról, hűvös derítés jobbról
+function studio(r) { const s = new THREE.Scene(), add = (c, i, w, h, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }; s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { a: { value: new THREE.Color('#c3d0dc') }, b: { value: new THREE.Color('#8a7a5e') } }, vertexShader: 'varying float y; void main(){ y=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float y; uniform vec3 a,b; void main(){ gl_FragColor=vec4(mix(b,a,smoothstep(-.25,.35,y)),1.); }' }))); add('#fff3e0', 6, 7, 6, -11, 7, 7); add('#dfeaff', 2.2, 12, 5, 9, 11, -5); const p = new THREE.PMREMGenerator(r), t = p.fromScene(s, 0.02).texture; p.dispose(); return t; }
 
 class Game {
   constructor() {
-    this.opt = { zene: true, hang: true, dof: true, vagas: !calm, napszak: 'auto', grafika: 'auto', ...store.get(OPT) };
-    this.speed = 1; this.tool = null; this.auto = this.opt.grafika === 'auto'; const level = this.auto ? (touch ? 'alacsony' : 'kozepes') : this.opt.grafika;
+    this.opt = { zene: true, hang: true, dof: true, vagas: !calm, fps: false, napszak: 'auto', grafika: 'auto', ...store.get(OPT) };
+    this.speed = 1; this.tool = null; this.auto = this.opt.grafika === 'auto'; const level = this.auto ? (touch ? 'alacsony' : 'magas') : this.opt.grafika;
     this.q = { ...QUALITY[level], cap: 60, dof: this.opt.dof };
     // az előző alkalommal bevált lépcső fölött eggyel próbálkozik újra
-    this.step = touch ? 1 : Math.max(0, (this.opt.lepcso || 0) - 1); if (this.auto) this.applyStep(true);
+    this.step = Math.max(touch ? TOUCH_STEP : 0, (this.opt.lepcso2 || 0) - 1); if (this.auto) this.applyStep(true);
     this.sound = new Sound(); this.sound.on = this.opt.hang; this.sound.music = this.opt.zene;
   }
   async init(hot) {
     onLang(() => { this.ui?.relabel(); this.world?.nameplate(); this.title(); if (this.photo?.on) this.photo.draw(); this.guide?.show(); });
     const r = this.r = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
-    r.localClippingEnabled = true; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0; r.info.autoReset = true;
+    r.localClippingEnabled = true; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.0; r.info.autoReset = true;
     progress(0.1); await breathe();
     this.thumbs = await makeThumbs(r, p => progress(0.1 + p * 0.4));
     try { await Promise.race([document.fonts.load('74px "Paytone One"', 'Tenyérnyi Thimble'), new Promise(f => setTimeout(f, 1500))]); } catch {}
@@ -63,7 +66,7 @@ class Game {
     setTimeout(() => $('toltes').hidden = true, 350); this.title();
     $('folytat').onclick = () => { this.start(); const n = this.opt.lepes; if (!this.visit && n > 0 && n < 90) this.guide.start(n); }; $('ujjatek').onclick = () => this.visit ? this.goHome() : this.ui.newGame(o => this.fresh(o), { warn: this.hasSave });
     $('napi').onclick = () => this.ui.daily(this.nap || today()); $('haza').onclick = () => this.goHome(); $('fotoz').onclick = () => this.photo.on ? this.photo.close() : this.photo.open(); if (this.badLink) this.ui.ask(L.ui.badLinkQ, L.ui.badLink, L.ui.done, () => {}, '');
-    this.bind(); requestAnimationFrame(t => this.loop(t)); if (hot?.playing) this.start(true);
+    this.meter(); this.bind(); requestAnimationFrame(t => this.loop(t)); if (hot?.playing) this.start(true);
   }
 
   title() {
@@ -86,7 +89,7 @@ class Game {
     try { this.sim = new Sim(save || undefined, opt); } catch (e) { console.warn('A mentés nem olvasható, új játék indul.', e); this.sim = new Sim(); }
     const s = this.sim; this.fleet = new Fleet(s); this.tool = null; this.sel = null;
     this.scene?.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); this.scene = new THREE.Scene();
-    if (!this.env) { const p = new THREE.PMREMGenerator(this.r); this.env = p.fromScene(new RoomEnvironment(), 0.04).texture; p.dispose(); } this.scene.environment = this.env;
+    this.env ||= studio(this.r); this.scene.environment = this.env;
     this.cam ||= new THREE.PerspectiveCamera(26, innerWidth / innerHeight, 1, 400); this.fx = new Fx(this.scene); this.world = new World(this.scene, s, this.q); this.world.todMode = this.opt.napszak;
     this.life = new Life(this.scene, s, this.fx, this.q); this.life.trees = () => this.world.treeAt; this.cursor(); this.life.folk.onBite = () => this.sound.play('csobban'); this.life.folk.onMiss = () => this.ui.toast({ text: L.ui.missed, kind: 'hir' });
     this.post ||= new Post(this.r, this.q);
@@ -137,13 +140,13 @@ class Game {
   async shareLink() { return `${location.origin}${location.pathname}#t=${await pack(this.sim.save())}`; }
   setOpt(k, v) {
     this.opt[k] = v; store.set(OPT, this.opt);
-    if (k === 'zene') this.sound.music = v; if (k === 'dof') this.post.setDof(v && (!this.auto || !!STEPS[this.step].dof)); if (k === 'napszak') this.world.todMode = v;
-    if (k === 'grafika') { this.auto = v === 'auto'; const n = QUALITY[this.auto ? (touch ? 'alacsony' : 'kozepes') : v]; Object.assign(this.q, { msaa: n.msaa, pr: n.pr, mp: n.mp, sh: n.sh, cap: 60 }); if (this.auto) this.step = touch ? 1 : 0; const on = this.opt.dof; if (on !== this.q.dof) this.post.setDof(on); this.world.sun.shadow.mapSize.setScalar(n.shadow); this.world.sun.shadow.map?.dispose(); this.world.sun.shadow.map = null; if (this.auto) this.applyStep(); else this.resize(); }
+    if (k === 'zene') this.sound.music = v; if (k === 'dof') this.post.setDof(v && (!this.auto || !!STEPS[this.step].dof)); if (k === 'napszak') this.world.todMode = v; if (k === 'fps') this.meter();
+    if (k === 'grafika') { this.auto = v === 'auto'; const n = QUALITY[this.auto ? (touch ? 'alacsony' : 'magas') : v]; Object.assign(this.q, { lod: n.lod, taps: n.taps, aoN: n.aoN, msaa: n.msaa, pr: n.pr, mp: n.mp, sh: n.sh, cap: 60, ao: 1 }); this.world.lod = LEVEL[n.lod]; if (this.auto) this.step = touch ? TOUCH_STEP : 0; const on = this.opt.dof; if (on !== this.q.dof) this.post.setDof(on); this.world.sun.shadow.mapSize.setScalar(n.shadow); this.world.sun.shadow.map?.dispose(); this.world.sun.shadow.map = null; if (this.auto) this.applyStep(); else this.resize(); }
   }
   toggleSound() { this.sound.start(); this.opt.hang = !this.sound.on; this.sound.setOn(this.opt.hang); store.set(OPT, this.opt); }
   setSpeed(v) { this.speed = v; if (v) this.lastSpeed = v; this.ui.speed(v); this.sound.play('click'); }
 
-  applyStep(quiet) { const { dof, ...n } = STEPS[this.step]; Object.assign(this.q, n); this.q.pr = touch ? 1.8 : 1.5; const on = !!(dof && this.opt.dof); if (quiet) this.q.dof = on; else { if (on !== this.q.dof) this.post.setDof(on); this.resize(); } }
+  applyStep(quiet) { const { dof, ...n } = STEPS[this.step]; Object.assign(this.q, n); this.q.pr = touch ? 1.5 : 2; const on = !!(dof && this.opt.dof); if (quiet) this.q.dof = on; else { if (on !== this.q.dof) this.post.setDof(on); this.resize(); } }
 
   // --- eszközök -----------------------------------------------------------
   tap(k) {
@@ -272,10 +275,12 @@ class Game {
   // 60 kép/mp a felső határ; ha máshol gépelsz vagy szünetel a játék, sokkal ritkábban rajzol
   loop(t) {
     requestAnimationFrame(q => this.loop(q)); if (document.hidden) { this.raf = 0; return; }
-    this.adapt(t);
+    this.adapt(t); if (this.opt.fps) this.meter(t);
     const seen = document.hasFocus() || t - (this.seen || 0) < 2500 || t < 12000, cap = !seen ? 8 : !this.playing || (!this.speed && this.rig.idle > 3) ? 30 : this.q.cap;
     if (this.last && t - this.last < 1000 / cap - 3) return; this.frame(t);
   }
+  // képkocka-számláló: a ténylegesen kirajzolt képek fél másodpercenként
+  meter(t) { const e = $('fps'); e.hidden = !this.opt.fps; if (!t) return; const m = this.fp ||= { t, n: 0 }; if (t - m.t < 500) return; e.textContent = `${Math.min(999, Math.round((this.fno - m.n) * 1000 / (t - m.t)))} FPS`; m.t = t; m.n = this.fno; }
   frame(t) {
     const dt = Math.min(0.15, this.last ? (t - this.last) / 1000 : 0.016); this.last = t; const s = this.sim, run = this.playing && !$('ablak').open && !document.hidden ? this.speed : this.playing ? 0 : 0.6;
     let left = dt * run; while (left > 1e-5) { const d = Math.min(0.05, left); if (this.playing && !this.visit) s.tick(this.rig.mode === 'seta' ? d * WALK_TIME : d); if (!this.visit) this.fleet.update(d); left -= d; }
@@ -301,8 +306,8 @@ class Game {
     const L = this.rafs ||= []; L.push(d); let sum = 0; for (const x of L) sum += x; while (L.length > 5 && sum - L[0] > 1000) sum -= L.shift();
     if (sum < 900 || L.length < 5 || t < (this.calm || (this.calm = t + 1500))) return;
     const S = [...L].sort((x, y) => x - y), n = S.length, med = S[n >> 1], saver = med > 31 && med < 36 && S[Math.floor(n * 0.85)] - S[Math.floor(n * 0.15)] < 5;   // egyenletes 30 kép/mp: energiatakarékos mód, nem lassulás
-    if (med > 22 && !saver && this.step < STEPS.length - 1) { this.step = Math.min(STEPS.length - 1, this.step + (med > 90 ? 3 : med > 45 ? 2 : 1)); this.opt.lepcso = this.step; store.set(OPT, this.opt); this.applyStep(); this.calm = t + 1000; L.length = 0; }
-    else if (med < 18.5 && this.opt.lepcso !== this.step && t > this.calm + 20000) { this.opt.lepcso = this.step; store.set(OPT, this.opt); }
+    if (med > 22 && !saver && this.step < STEPS.length - 1) { this.step = Math.min(STEPS.length - 1, this.step + (med > 90 ? 3 : med > 45 ? 2 : 1)); this.opt.lepcso2 = this.step; store.set(OPT, this.opt); this.applyStep(); this.calm = t + 1000; L.length = 0; }
+    else if (med < 18.5 && this.opt.lepcso2 !== this.step && t > this.calm + 20000) { this.opt.lepcso2 = this.step; store.set(OPT, this.opt); }
   }
 }
 

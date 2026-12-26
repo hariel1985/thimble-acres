@@ -1,7 +1,11 @@
 // Bolti képek: a valódi 3D modellekről készülnek induláskor, így az ikon mindig azt mutatja, amit a pályán látsz.
 import * as THREE from 'three';
-import { Kit, mesh, matProp, matCrop, matTree, matAnimal, reseed, rnd } from './kit.js';
-import { building, vehicle, cropGeo, treeGeo, vineGeo, grapeGeo, person, CROP_GRID } from './models.js';
+import { Kit, mesh, matProp, mats, reseed, rnd } from './kit.js';
+import { building, vehicle, grapeGeo, person } from './models.js';
+import { treeParts } from './makett/pool.js';
+import { sample } from './makett/fields.js';
+
+const tree = (k, l = 1) => { const g = new THREE.Group(); for (const [q, m] of treeParts(k)[l]) g.add(new THREE.Mesh(q, m)); return g; };
 import { CROPS, BUILDINGS, MACHINES, PIECES, FOLK } from './data.js';
 
 const goods = {
@@ -20,8 +24,8 @@ const goods = {
 };
 // kicsinyített makettdarabok
 const plots = {
-  szolo: g => { const k = new Kit(); for (let i = 0; i < 3; i++) k.box(2.4 - i * 0.6, 0.22, 1.7, i % 2 ? '#7fae48' : '#8cbb50', i * 0.3, i * 0.22, 0); g.add(mesh(k.build())); reseed(12); const v = vineGeo(), b = grapeGeo(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (const [q, m] of [[v, matTree], [b, matProp]]) { const o = new THREE.Mesh(q, m); o.position.set(-0.75 + i * 0.62, 0.22 + i * 0.22, -0.55 + j * 0.55); g.add(o); } },
-  erdo: g => { const k = new Kit(); k.box(2.4, 0.14, 1.7, '#7fae48', 0, 0, 0); g.add(mesh(k.build())); [['fenyo', -0.8, -0.4], ['akac', -0.1, -0.45], ['fenyo', 0.65, -0.35], ['nyar', 0.95, 0.3], ['akac', 0.35, 0.35], ['fenyo', -0.55, 0.35]].forEach(([t, x, z]) => { reseed(t.length * 101); const o = new THREE.Mesh(treeGeo[t](), matTree); o.position.set(x, 0.14, z); g.add(o); }); },
+  szolo: g => { const k = new Kit(); for (let i = 0; i < 3; i++) k.box(2.4 - i * 0.6, 0.22, 1.7, i % 2 ? '#7fae48' : '#8cbb50', i * 0.3, i * 0.22, 0); g.add(mesh(k.build())); reseed(14); const b = grapeGeo(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (const o of [tree('toke'), new THREE.Mesh(b, matProp)]) { o.position.set(-0.75 + i * 0.62, 0.22 + i * 0.22, -0.55 + j * 0.55); g.add(o); } },
+  erdo: g => { const k = new Kit(); k.box(2.4, 0.14, 1.7, '#7fae48', 0, 0, 0); g.add(mesh(k.build())); [['fenyo', -0.8, -0.4], ['akac', -0.1, -0.45], ['fenyo', 0.65, -0.35], ['nyar', 0.95, 0.3], ['akac', 0.35, 0.35], ['fenyo', -0.55, 0.35]].forEach(([t, x, z]) => { const o = tree(t); o.position.set(x, 0.14, z); g.add(o); }); },
   to: g => { const k = new Kit(); reseed(3); k.box(2.4, 0.16, 1.7, '#7fae48', 0, 0, 0); k.cyl(0.95, 0.95, 0.02, '#c3b48a', 0, 0.155, 0, { seg: 30, s: [1.08, 1, 0.76] }); k.cyl(0.88, 0.88, 0.02, '#4d9fae', 0, 0.165, 0, { seg: 30, s: [1.08, 1, 0.76] }); k.box(0.3, 0.1, 0.7, '#2b4a9b', 0.15, 0.17, 0, { r: [0, 0.7, 0] }); k.box(0.2, 0.05, 0.56, '#a9835a', 0.15, 0.24, 0, { r: [0, 0.7, 0] }); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + rnd() * 0.2, x = Math.cos(a) * 1.0, z = Math.sin(a) * 0.72; if (i % 5 < 3) { k.rod([x, 0.16, z], [x + 0.03, 0.5 + rnd() * 0.2, z], 0.012, '#7d9a4a', { seg: 4 }); k.rod([x + 0.03, 0.5, z], [x + 0.03, 0.66, z], 0.022, '#6e4a2c', { seg: 5 }); } else k.blob(0.07, '#b0a797', x, 0.18, z, { det: 1 }); } g.add(mesh(k.build())); },
 };
 
@@ -39,20 +43,17 @@ export async function makeThumbs(r, tick) {
     const im = x.createImageData(W, S); for (let y = 0; y < S; y++) im.data.set(px.subarray((S - 1 - y) * W * 4, (S - y) * W * 4), y * W * 4); x.putImageData(im, 0, 0); out[id] = cv.toDataURL('image/png'); sc.remove(o); r.setRenderTarget(null);
   };
   const crop = id => {
-    reseed(id.length * 37 + 1); const g = cropGeo[id](), n = Math.max(2, CROP_GRID[id] - 1), m = new THREE.InstancedMesh(g, matCrop, n * n), st = new Float32Array(n * n * 3).fill(1), M = new THREE.Matrix4(), grp = new THREE.Group();
-    g.setAttribute('aState', new THREE.InstancedBufferAttribute(st, 3)); const sp = 1 / CROP_GRID[id]; for (let i = 0; i < n * n; i++) m.setMatrixAt(i, M.makeRotationY(i * 2.1).setPosition((i % n - (n - 1) / 2) * sp, 0, ((i / n | 0) - (n - 1) / 2) * sp));
-    const k = new Kit(); k.box(n * sp + 0.12, 0.08, n * sp + 0.12, '#6b4a31', 0, -0.08, 0); grp.add(m, mesh(k.build())); return grp;
+    const { g, W, D } = sample(id), k = new Kit(), gr = new THREE.Group(); k.box(W + 0.12, 0.08, D + 0.12, '#6b4a31', 0, -0.08, 0, { bev: 0.02 }); const top = new THREE.Mesh(new THREE.BoxGeometry(W, id === 'tok' || id === 'krumpli' ? 0.3 : 0.6, D)); top.visible = false; top.position.y = top.geometry.parameters.height / 2; gr.add(g, top, mesh(k.build())); return gr;
   };
   const jobs = [];
   for (const id in CROPS) jobs.push(() => shot(id, crop(id), 0.5, 0.36, id === 'tok' || id === 'krumpli' ? 0.95 : 0.9));
   for (const id in goods) jobs.push(() => { reseed(5); const k = new Kit(); goods[id](k); shot(id, mesh(k.build()), 0.35, 0.4); });
-  for (const id in BUILDINGS) jobs.push(() => { if (id === 'fa') { reseed(400); shot(id, new THREE.Mesh(treeGeo.akac(), matTree), 0.5, 0.2); } else shot('b_' + id, building(id), 0.55, 0.42, 0.86); });
+  for (const id in BUILDINGS) jobs.push(() => { if (id === 'fa') shot(id, tree('akac'), 0.5, 0.2); else shot('b_' + id, building(id), 0.55, 0.42, 0.86); });
   for (const id in PIECES) jobs.push(() => { const g = new THREE.Group(); plots[id](g); shot('d_' + id, g, 0.5, 0.5, 0.82); });
   jobs.push(() => { reseed(7); const k = new Kit(); k.box(2.4, 0.1, 1.5, '#86ab4c', 0, 0, 0); k.box(2.4, 0.03, 0.62, '#b08a5c', 0, 0.09, 0); for (const z of [-0.16, 0.16]) k.box(2.4, 0.012, 0.09, '#8f6d47', 0, 0.115, z); for (let i = 0; i < 26; i++) k.blob(0.03, '#cbb18a', (i / 26 - 0.5) * 2.3, 0.12, (i % 2 ? 1 : -1) * (0.27 + (i % 5) * 0.012), { det: 1 }); shot('b_ut', mesh(k.build()), 0.75, 0.5, 0.86); });
-  for (const id in FOLK) jobs.push(() => shot('f_' + id, person(id, true), 0.3, 0.08, 0.5, 0.14));
+  for (const id in FOLK) jobs.push(() => { const p = person(id); p.update(1.2, 0.01, 0); shot('f_' + id, p.g, 0.35, 0.06, 0.5, id === 'bence' ? 0.13 : 0.17); });
   for (const id in MACHINES) jobs.push(() => shot('m_' + id, vehicle(id), 0.75, 0.32, 0.9));
   for (let i = 0; i < jobs.length; i++) { jobs[i](); if (i % 4 === 3) { tick(i / jobs.length); await new Promise(f => setTimeout(f, 0)); } }
   out.b_fa = out.fa; r.setClearColor(old, oa); a.dispose(); b.dispose();
   return out;
 }
-export { matAnimal };

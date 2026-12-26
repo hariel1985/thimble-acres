@@ -4,6 +4,7 @@ import { HALF, bridgeHeight, footing, ground, plank, plotAt, edge, PLOT, WATER_Y
 import { BUILDINGS } from './data.js';
 import { matAnimal, depthAnimal } from './kit.js';
 import { vehicle, animalGeo, farmer, stork } from './models.js';
+import { LEVEL } from './makett/pool.js';
 import { Folk } from './folk.js';
 import { Wild } from './wild.js';
 
@@ -20,12 +21,14 @@ export class Life {
     this.scene = scene; this.sim = sim; this.fx = fx; this.q = q; this.t = 0;
     this.cars = new Map(); for (const m of sim.machines) this.addCar(m); sim.on('machineNew', m => this.addCar(m)).on('machineUp', m => this.regear(m));
     this.herd = {}; for (const k of ['tyuk', 'juh', 'tehen', 'puli', 'roka']) {
-      const g = animalGeo[k](), cap = k === 'puli' || k === 'roka' ? 1 : 60, act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); act.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAct', act);
-      const m = new THREE.InstancedMesh(g, matAnimal, cap); m.customDepthMaterial = depthAnimal; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); this.herd[k] = { m, act, list: [] };
+      const cap = k === 'puli' || k === 'roka' ? 1 : 60, lv = [0, 1, 2].map(l => {      // három részletesség, távolság szerint
+        const g = animalGeo(k, l).clone(), act = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); act.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aAct', act);
+        const m = new THREE.InstancedMesh(g, matAnimal, cap); m.customDepthMaterial = depthAnimal; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; scene.add(m); return { m, act };
+      }); this.herd[k] = { lv, list: [] };
     }
     for (const b of sim.buildings) this.addHerd(b); sim.on('buildingNew', ({ b }) => this.addHerd(b)).on('buildingDone', b => this.addHerd(b)).on('buildingGone', b => { for (const k in this.herd) this.herd[k].list = this.herd[k].list.filter(a => a.b !== b); });
     this.dog = { x: -0.6, z: 0.2, h: 0, tx: 0, tz: 1, wait: 1, phase: 0, amp: 0, head: 0, y: 0 }; this.herd.puli.list.push(this.dog);
-    this.f = { x: -1.6, z: 0.3, y: 0, h: 0, v: 0, phase: 0, hop: 0, home: [-1.6, 0.3], mesh: farmer() }; scene.add(this.f.mesh);
+    this.f = { x: -1.6, z: 0.3, y: 0, h: 0, v: 0, phase: 0, hop: 0, home: [-1.6, 0.3], fig: farmer(), act: {} }; this.f.mesh = this.f.fig.g; scene.add(this.f.mesh);
     this.truck = vehicle('teher'); this.truck.visible = false; scene.add(this.truck); this.truckT = -1;
     this.bird = stork(true); this.bird.visible = false; scene.add(this.bird);
     sim.on('sale', () => { if (this.truckT < 0) this.truckT = 0; }); this.folk = new Folk(scene, sim, fx, this); this.wild = new Wild(scene, sim, fx, this);
@@ -72,11 +75,11 @@ export class Life {
         a.head += ((a.wantHead || 0) - a.head) * Math.min(1, dt * 5); a.jump = Math.max(0, (a.jump || 0) - dt * 2); a.y = Math.sin(a.jump * Math.PI) * 0.12;
       }
     }
-    this.moveDog(dt); this.moveFarmer(dt); this.folk.update(dt, simDt); if (wx === 'jeg' && run) for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) this.fx.spawn('jeg', (Math.random() - 0.5) * 26, 3.4, (Math.random() - 0.5) * 26, 0.4, -3, 0.2, 1.2);
+    this.moveDog(dt); this.moveFarmer(dt); this.folk.update(dt, simDt); this.f.fig.update(this.t, dt, this.f.v, { ...this.f.act, ph: this.f.phase }); if (wx === 'jeg' && run) for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) this.fx.spawn('jeg', (Math.random() - 0.5) * 26, 3.4, (Math.random() - 0.5) * 26, 0.4, -3, 0.2, 1.2);
     for (const k in this.herd) {
-      const { m, act, list } = this.herd[k]; let n = 0;
-      for (const a of list.slice(0, m.instanceMatrix.count)) { const s = a.s || 1; m.setMatrixAt(n, M.compose(P.set(a.x, (a.y || 0) + 0.02 + Math.abs(Math.sin(a.phase)) * a.amp * 0.012, a.z), a.roll ? Q.setFromEuler(E.set(0, a.h, a.roll, 'YXZ')) : Q.setFromAxisAngle(UP, a.h), S.set(s, s, s))); act.array.set([a.phase, a.amp, a.head], n * 3); n++; }
-      m.count = n; m.instanceMatrix.needsUpdate = true; act.needsUpdate = true;
+      const { lv, list } = this.herd[k], n = [0, 0, 0], at = LEVEL[this.q.lod || 'opt'].beast, big = k === 'tyuk' ? 0.6 : 1, e = cam?.position;
+      for (const a of list.slice(0, 60)) { const s = a.s || 1, d = e ? Math.hypot(a.x - e.x, e.y - 0.2, a.z - e.z) / big : 0, l = d < at[0] ? 0 : d < at[1] ? 1 : 2, { m, act } = lv[l]; if (n[l] >= m.instanceMatrix.count) continue; m.setMatrixAt(n[l], M.compose(P.set(a.x, (a.y || 0) + 0.02 + Math.abs(Math.sin(a.phase)) * a.amp * 0.012, a.z), a.roll ? Q.setFromEuler(E.set(0, a.h, a.roll, 'YXZ')) : Q.setFromAxisAngle(UP, a.h), S.set(s, s, s))); act.array.set([a.phase, a.amp, a.head], n[l] * 3); n[l]++; }
+      lv.forEach(({ m, act }, l) => { m.count = n[l]; m.visible = n[l] > 0; m.instanceMatrix.needsUpdate = true; act.needsUpdate = true; });
     }
     this.moveTruck(dt); this.moveBird(dt, season, wx);
     // kéményfüst, méhek
@@ -91,7 +94,7 @@ export class Life {
     if (d.belly > 0) { d.amp *= 1 - Math.min(1, dt * 6); d.phase += dt * 9; d.y = footing(d.x, d.z) + Math.sin(Math.min(d.roll, 1.57)) * 0.12; return; }      // hanyatt fekszik, vakarni kell
     if (d.hunt > 0 && this.folk.fox) { d.hunt -= dt; tx = this.folk.fox.x; tz = this.folk.fox.z; const a = Math.atan2(tx - d.x, tz - d.z); d.h += wrap(a - d.h) * Math.min(1, dt * 8); d.x = clamp(d.x + Math.sin(d.h) * 3 * dt, -13, 13); d.z = clamp(d.z + Math.cos(d.h) * 3 * dt, -13, 13); d.phase += dt * 60; d.amp = 1; d.y = footing(d.x, d.z) + Math.abs(Math.sin(d.phase * 0.5)) * 0.06; return; }
     const still = this.walking && !this.driving && f.v < 0.15, side = still ? 0.75 : 2.6;     // ha a gazda megáll, elé ül
-    if (this.walking) { const far = this.driving ? 1.15 : 0.52; tx = f.x + Math.sin(f.h - side) * far; tz = f.z + Math.cos(f.h - side) * far; sp = df > 1.6 ? 2.6 : 1.4; if (df > 6) { d.x = tx; d.z = tz; } }
+    if (this.walking) { const far = this.driving ? 1.15 : 0.6; tx = f.x + Math.sin(f.h - side) * far; tz = f.z + Math.cos(f.h - side) * far; sp = df > 1.6 ? 2.6 : 1.4; if (df > 6) { d.x = tx; d.z = tz; } }
     else { d.wait -= dt; if (d.wait < 0) { d.wait = 3 + Math.random() * 7; d.tx = -2.5 + Math.random() * 4.5; d.tz = 0.3 + Math.random() * 2.2; } }
     const dx = tx - d.x, dz = tz - d.z, l = Math.hypot(dx, dz), go = l > (this.walking ? 0.22 : 0.1);
     if (go) { d.h += wrap(Math.atan2(dx, dz) - d.h) * Math.min(1, dt * 7); const v = Math.min(sp, l * 4); d.x += dx / l * v * dt; d.z += dz / l * v * dt; d.phase += v * dt * 22; }
@@ -132,7 +135,7 @@ export class Life {
   }
   pen(x, z) { const c = this.sim.cell(toTile(x), toTile(z)); return c && PENS[c.type] ? c : null; }
   moveFarmer(dt) {
-    const f = this.f, u = f.mesh.userData; let want = 0; f.mesh.visible = !this.driving; if (this.driving) { const m = this.driving; Object.assign(f, { x: m.x, z: m.z, h: m.h, v: Math.max(0, m.v), y: 0 }); return; }
+    const f = this.f; let want = 0; f.mesh.visible = !this.driving; if (this.driving) { const m = this.driving; Object.assign(f, { x: m.x, z: m.z, h: m.h, v: Math.max(0, m.v), y: 0 }); return; }
     if (this.walking && this.input) {
       const [ix, iz, yaw, run] = this.input, l = Math.min(1, Math.hypot(ix, iz));
       if (l > 0.08) {
@@ -148,10 +151,9 @@ export class Life {
     f.hop = Math.max(0, f.hop - dt * 2.1);
     const g = footing(f.x, f.z); f.y += (g - f.y) * Math.min(1, dt * 14);
     if (this.walking && Math.floor((f.phase + f.v * dt * 9.5) / Math.PI) !== Math.floor(f.phase / Math.PI)) this.step = true;
-    f.phase += f.v * dt * 9.5; const sw = Math.sin(f.phase) * Math.min(0.85, f.v * 0.5);
-    f.mesh.position.set(f.x, f.y + 0.02 + Math.sin(f.hop * Math.PI) * 0.42 + Math.abs(Math.sin(f.phase)) * Math.min(1, f.v) * 0.018, f.z); f.mesh.rotation.y = f.h;
-    u.ll.rotation.x = sw; u.rl.rotation.x = -sw; u.la.rotation.x = -sw * 0.9 - f.hop; u.ra.rotation.x = sw * 0.9 - f.hop; u.la.rotation.z = -0.1; u.ra.rotation.z = 0.1; u.head.rotation.y = this.walking ? 0 : Math.sin(this.t * 0.6) * 0.4; u.body.rotation.z = Math.sin(f.phase) * 0.03;
-    if (this.pet > 0) { this.pet -= dt; if (this.walking) u.ra.rotation.x = -1.5 + Math.sin(this.t * 14) * 0.2; }
+    f.phase += f.v * dt * 9.5; f.act = f.hop > 0 ? { l: -f.hop, r: -f.hop } : {};
+    f.mesh.position.set(f.x, f.y + 0.008 + Math.sin(f.hop * Math.PI) * 0.42 + Math.abs(Math.sin(f.phase)) * Math.min(1, f.v) * 0.018, f.z); f.mesh.rotation.y = f.h;
+    if (this.pet > 0) { this.pet -= dt; if (this.walking) f.act = { l: -1.35 + Math.sin(this.t * 14) * 0.2 }; }
   }
   // mi van a gazda közelében, amivel kezdeni lehet valamit
   nearby() {

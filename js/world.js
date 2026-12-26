@@ -2,45 +2,47 @@
 import * as THREE from 'three';
 import { L } from './i18n.js';
 import { edge, owned, N, HALF, inMap, toTile, WATER_Y, height, waterField, roadMask, noise, hash, clamp, lerp, smooth, idx, tileX, BRIDGE, LAND, map, streamInfo } from './map.js';
-import { CROPS, BUILDINGS } from './data.js';
+import { BUILDINGS } from './data.js';
 import { Plots } from './plots.js';
-import { T_RAW, T_SOWN, T_CUT } from './sim.js';
-import { Kit, U, mesh, patch, std, matProp, matTree, matCrop, matGrass, matGlow, depthTree, depthCrop, reseed, rnd } from './kit.js';
-import { building, treeGeo, cropGeo, CROP_GRID } from './models.js';
+import { Kit, U, mats, mesh, matGlow, matBody, reseed, rnd } from './kit.js';
+import { building, pickLod } from './models.js';
+import { bridge, NOISE } from './makett/craft.js';
+import { Forest, LEVEL } from './makett/pool.js';
+import { Turf, MAP, X, mapTex, groundMaterial, earthMaterial, tableMaterial } from './makett/turf.js';
+import { Fields } from './makett/fields.js';
 
 const col = h => new THREE.Color(h);
-const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-const WHITE = new THREE.Color('#8cc4f0');      // a vízben tükröződő ég
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
-const compose = (x, y, z, ry, sx, sy = sx) => M4.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, ry), S.set(sx, sy, sx));
+const WHITE = col('#8cc4f0');             // a vízben tükröződő ég
+const H = THREE.DataUtils.toHalfFloat;
 
 // évszakok hangulata
 const LOOK = [
-  { bg: ['#fbe3d6', '#f3b7a6'], ga: '#86a84a', gb: '#557f3a', la: '#94c84c', lb: '#5c9a3a', leaf: 0.92, bloom: 1, snow: 0 },
-  { bg: ['#ffe9bd', '#f7bd6c'], ga: '#a3a350', gb: '#6a823a', la: '#6fa83e', lb: '#3e7c34', leaf: 1, bloom: 0, snow: 0 },
-  { bg: ['#f8d3b2', '#d98a62'], ga: '#b29a4c', gb: '#7f7c3a', la: '#e0982f', lb: '#c4502a', leaf: 0.86, bloom: 0, snow: 0 },
-  { bg: ['#dfe3f4', '#9fa9d3'], ga: '#a9a878', gb: '#8a9168', la: '#a5683a', lb: '#8a5a38', leaf: 0.0, bloom: 0, snow: 1 },
+  { bg: ['#c3cdc6', '#e2d3c1'], ga: '#83984a', gb: '#55702f', la: '#98bb52', lb: '#8fb24e', leaf: 0.94, bloom: 1, snow: 0 },
+  { bg: ['#b9c6c6', '#d9cdb8'], ga: '#8a9646', gb: '#5a712e', la: '#8fb24e', lb: '#8fb24e', leaf: 1, bloom: 0, snow: 0 },
+  { bg: ['#c8bfb1', '#d9c0a3'], ga: '#a5954b', gb: '#75743a', la: '#f0b04a', lb: '#d9763a', leaf: 0.8, bloom: 0, snow: 0 },
+  { bg: ['#c5ccd7', '#cfd2da'], ga: '#a09c70', gb: '#82865f', la: '#a5683a', lb: '#8a5a38', leaf: 0.0, bloom: 0, snow: 1 },
 ];
+const LEAF0 = col('#8fb24e');             // a levelek nyári alapszíne; a többi évszak ehhez képest színez
 // napszakok: idő, magasság, irány, napfény színe és ereje, ég, talaj, környezeti fény, éjszaka mértéke
-const SKY = [
-  [0.00, 0.40, -1.15, '#ffc78c', 3.1, '#c3d3f2', '#a08a6e', 0.80, 0],
-  [0.20, 0.84, -0.75, '#fff0d6', 3.5, '#c9dcfa', '#a3926f', 0.86, 0],
-  [0.48, 0.90, 0.35, '#ffeed0', 3.5, '#c9dcfa', '#a3926f', 0.86, 0],
-  [0.66, 0.44, 0.95, '#ffbe78', 3.5, '#c9c6ea', '#96785e', 0.76, 0],
-  [0.75, 0.21, 1.2, '#ff8a42', 3.6, '#a99ad8', '#7a5660', 0.72, 0.18],
-  [0.80, 0.16, 1.28, '#ff7048', 1.9, '#8580cc', '#574a66', 0.72, 0.6],
-  [0.85, 0.55, 0.6, '#93aaff', 1.45, '#5569c0', '#2a3058', 0.62, 1],
-  [0.94, 0.55, -0.5, '#93aaff', 1.45, '#5569c0', '#2a3058', 0.62, 1],
-  [1.00, 0.40, -1.15, '#ffc78c', 3.1, '#c3d3f2', '#a08a6e', 0.80, 0],
+const SKY = [                             // a fényerők a filmes színkezeléshez igazodnak
+  [0.00, 0.40, -1.15, '#ffd3a2', 4.09, '#c3d3f2', '#a08a6e', 0.53, 0],
+  [0.20, 0.84, -0.75, '#ffeccd', 4.62, '#c9dcfa', '#a3926f', 0.57, 0],
+  [0.48, 0.90, 0.35, '#ffe9c9', 4.62, '#c9dcfa', '#a3926f', 0.57, 0],
+  [0.66, 0.44, 0.95, '#ffc58a', 4.62, '#c9c6ea', '#96785e', 0.5, 0],
+  [0.75, 0.21, 1.2, '#ff9c5e', 4.75, '#a99ad8', '#7a5660', 0.48, 0.18],
+  [0.80, 0.16, 1.28, '#ff8a66', 2.51, '#8580cc', '#574a66', 0.48, 0.6],
+  [0.85, 0.55, 0.6, '#93aaff', 1.91, '#5569c0', '#2a3058', 0.41, 1],
+  [0.94, 0.55, -0.5, '#93aaff', 1.91, '#5569c0', '#2a3058', 0.41, 1],
+  [1.00, 0.40, -1.15, '#ffd3a2', 4.09, '#c3d3f2', '#a08a6e', 0.53, 0],
 ];
 
 export class World {
   constructor(scene, sim, q) {
     this.scene = scene; this.sim = sim; this.q = q;
     this.tod = 0.1; this.todMode = 'auto'; this.night = 0; this.cloudy = 0; this.rainAmt = 0; this.snowAmt = 0; this.dark = 0;
-    this.look = { ...this.lookNow(), first: true };
-    this.lights(); this.backdrop(); this.terrain(); this.skirt(); this.water(); this.plinth(); this.bridge();
-    this.grass(); this.trees(); this.sky(); this.fieldsInit();
+    this.lod = LEVEL[q.lod || 'opt']; this.sunAt = { x: 0, z: 0, r: 21 }; this.fr = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.look = { ...this.lookNow(), first: true };
+    this.lights(); this.backdrop(); this.dataMap(); this.terrain(); this.skirt(); this.water(); this.plinth(); this.bridge();
+    this.turf = new Turf(scene); this.turf.area(-HALF, HALF, -HALF, HALF); this.forest = new Forest(scene); this.refreshTrees(); this.sky(); this.fieldsInit();
     this.buildings = new Map();
     for (const b of sim.buildings) this.addBuilding(b, true);
     this.plots = new Plots(this); this.applySeason(1);
@@ -52,8 +54,8 @@ export class World {
   lights() {
     const sun = this.sun = new THREE.DirectionalLight('#fff', 3), r = 20.5;
     sun.castShadow = true; sun.shadow.mapSize.setScalar(this.q.shadow);
-    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 5, far: 95 });
-    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3.2;
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 100 });
+    sun.shadow.bias = -0.0003; sun.shadow.radius = 2;
     this.hemi = new THREE.HemisphereLight('#dfeaff', '#b59a78', 1.2);
     this.lamps = [[-2.4, 1.0, 1.0], [4.4, 1.3, 0.4], [8.6, 1.2, 0.6]].map(p => { const l = new THREE.PointLight('#ffb566', 0, 7, 1.8); l.position.set(...p); this.scene.add(l); return l; });
     this.scene.add(sun, sun.target, this.hemi);
@@ -63,53 +65,43 @@ export class World {
     const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, uniforms: this.bg,
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'varying vec3 vD; uniform vec3 uTop,uLow; void main(){ float t = smoothstep(-0.95, 0.35, vD.y); gl_FragColor = vec4(mix(uLow, uTop, t), 1.0); }',
+      fragmentShader: 'varying vec3 vD; uniform vec3 uTop,uLow; void main(){ float t = smoothstep(-0.02, 0.55, vD.y); gl_FragColor = vec4(mix(uLow, uTop, t), 1.0); }',
     }));
     dome.renderOrder = -10; this.dome = dome; this.scene.add(dome);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(140, 48), new THREE.ShadowMaterial({ opacity: 0.26, color: '#40202a' }));
+    const floor = this.table = new THREE.Mesh(new THREE.CircleGeometry(150, 64), tableMaterial(this.bg.uLow));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -3.36; floor.receiveShadow = true;
     const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d');
     x.filter = 'blur(16px)'; x.fillStyle = '#000'; x.fillRect(58, 58, 140, 140);
-    this.ao = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.5, depthWrite: false, color: '#3a1c26' }));
+    this.ao = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.55, depthWrite: false, color: '#1c120c' }));
     this.ao.rotation.x = -Math.PI / 2; this.ao.position.y = -3.35;
     this.scene.add(floor, this.ao);
   }
 
   // --- föld ---------------------------------------------------------------
+  // adatkép: r az út, g a víz, b a beépített hely távolsága (negatív: rajta vagyunk), a a magasság
+  dataMap() { const n = MAP.w * MAP.h; this.mapT = mapTex(); X.uMap.value = this.mapT; this.roadBase = new Float32Array(n).fill(9); const a = this.mapT.image.data; for (let j = 0; j < MAP.h; j++) for (let i = 0; i < MAP.w; i++) { const k = j * MAP.w + i, x = MAP.x0 + i / MAP.s, z = MAP.z0 + j / MAP.s, on = Math.abs(x) <= HALF; this.roadBase[k] = on ? roadMask(x, z) : 9; a.set([this.roadBase[k], on ? Math.min(4, waterField(x, z).w) : 9, on ? 1 : -1, on ? height(x, z) : 0].map(H), k * 4); } }
+  // egy makettdarab beírása: út, víz, magasság
+  mapPlot(p, at) { const a = this.mapT.image.data; for (let j = 0; j < MAP.h; j++) for (let i = 0; i < MAP.w; i++) { const k = j * MAP.w + i, x = MAP.x0 + i / MAP.s, z = MAP.z0 + j / MAP.s; if (x < p.x0 - 0.13 || x > p.x1 + 0.13 || z < p.z0 - 0.13 || z > p.z1 + 0.13) continue; const [road, water, y] = at(clamp(x, p.x0, p.x1), clamp(z, p.z0, p.z1)); this.roadBase[k] = road; a.set([road, water, x > p.x1 - 0.05 || z > p.z1 - 0.05 ? -0.05 : 1, y].map(H), k * 4); } this.mapT.needsUpdate = true; }
+  // a játékos útjai és a foglalt csempék
+  paintMap() {
+    const a = this.mapT.image.data, s = this.sim, busy = (i, j) => { if (!inMap(i, j)) return false; const c = s.grid[idx(i, j)]; return !!c && typeof c === 'object' && !['fa', 'juh', 'tehen', 'mehes'].includes(c.type); };      // a karámokban legelő nő
+    for (let j = 0; j < MAP.h; j++) for (let i = 52; i <= 164; i++) { const k = j * MAP.w + i, x = clamp(MAP.x0 + i / MAP.s, -HALF + 0.001, HALF - 0.001), z = clamp(MAP.z0 + j / MAP.s, -HALF + 0.001, HALF - 0.001), r = this.builtRoad(x, z), ti = toTile(x), tj = toTile(z), me = busy(ti, tj); let d = 1;
+      for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) if (busy(ti + p, tj + q) !== me) { const dx = Math.max(0, tileX(ti + p) - 0.5 - x, x - tileX(ti + p) - 0.5), dz = Math.max(0, tileX(tj + q) - 0.5 - z, z - tileX(tj + q) - 0.5); d = Math.min(d, Math.hypot(dx, dz)); }
+      a[k * 4] = H(Math.min(this.roadBase[k], r.d + (r.soft ? 0.12 : 0))); a[k * 4 + 2] = H(me ? (s.grid[idx(ti, tj)].tiles ? -4 * d : -d) : d); }
+    this.mapT.needsUpdate = true;
+  }
   terrain() {
-    const seg = N * 4, n = seg + 1, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), mask = new Float32Array(n * n * 3), index = [];
+    const seg = N * 4, n = seg + 1, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), index = [];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = (j * n + i) * 3, x = i / 4 - HALF, z = j / 4 - HALF, h = height(x, z), e = 0.12;
       pos.set([x, h, z], k);
       const nx = height(x - e, z) - height(x + e, z), nz = height(x, z - e) - height(x, z + e), l = Math.hypot(nx, 2 * e, nz);
       nor.set([nx / l, 2 * e / l, nz / l], k);
-      const w = waterField(x, z).w;
-      mask.set([1 - smooth(-0.12, 0.14, roadMask(x, z)), 1 - smooth(0.0, 0.42, w), smooth(0.25, 0.75, Math.hypot(nx, nz) / l)], k);
       if (i < seg && j < seg) { const a = j * n + i; index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aMask', new THREE.BufferAttribute(mask, 3)); g.setIndex(index);
-    const mat = patch(std({ vertexColors: false, roughness: 0.95 }), {
-      key: 'terrain', vpars: 'attribute vec3 aMask; varying vec3 vMask; varying vec3 vW;', vert: 'vMask = aMask; vW = position;',
-      fpars: `varying vec3 vMask; varying vec3 vW; float glint;
-        float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }`,
-      frag: `float n1 = vn(vW.xz*0.55), n2 = vn(vW.xz*3.1), n3 = vn(vW.xz*17.0);
-        float n4 = vn(vW.xz*0.17 + 7.0), px = fwidth(vW.x) + fwidth(vW.z);
-        vec3 gr = mix(uGrassB, uGrassA, clamp(n1*0.9 + n2*0.35 - 0.15, 0.0, 1.0)) * (0.8 + 0.24*n3) * (0.82 + 0.34*n4);
-        { vec2 q = vW.xz*5.5, c = floor(q); vec2 o = vec2(h2(c), h2(c+31.0))*0.6+0.2; float f = step(1.02 - 0.4*n4, h2(c+77.0)) * smoothstep(0.07 + 0.08*h2(c+13.0), 0.04, length(fract(q)-o)); gr = mix(gr, h2(c+5.0) > 0.45 ? vec3(0.95,0.93,0.86) : vec3(0.95,0.72,0.16), f * uBloom * (1.0-uSnow) * smoothstep(0.09, 0.03, px) * step(max(vMask.x, vMask.y), 0.1)); }
-        vec3 dirt = mix(vec3(0.42,0.30,0.18), vec3(0.62,0.48,0.31), n2) * (0.8 + 0.35*n3);
-        vec3 mud = mix(vec3(0.30,0.24,0.15), vec3(0.52,0.44,0.29), n2);
-        gr = mix(gr, vec3(0.44,0.42,0.38)*(0.7+0.5*n3), vMask.z * smoothstep(0.35, 0.7, n2));
-        gr = mix(gr, mud, vMask.y);
-        float rd = vMask.x; float rut = smoothstep(0.1, 0.0, abs(abs(vW.z - 1.5) - 0.2) - 0.05) * step(1.8, vW.x);
-        gr = mix(gr, dirt * (1.0 - 0.16*rut), rd);
-        snCover = clamp(1.0 - rd*(0.45 + 0.5*n2) - vMask.y*0.45 + (n1-0.5)*0.5, 0.0, 1.0); snCover = smoothstep(0.12, 0.5, snCover + n3*0.2) * (0.86 + 0.14*n2);
-        diffuseColor.rgb = gr * (1.0 - 0.28*uWet); snTone = mix(vec3(0.80,0.88,1.0), vec3(1.03,1.02,1.0), smoothstep(0.25, 0.75, n1*0.6 + n4*0.4));
-        vec2 gc = floor(vW.xz*80.0); glint = step(0.992, h2(gc + floor(uTime*1.3 + h2(gc)*9.0))) * smoothstep(0.45, 0.2, length(fract(vW.xz*80.0)-0.5)) * uSnow * snCover * smoothstep(0.016, 0.006, px);`,
-    });
-    this.roadBase = mask.filter((_, k) => k % 3 === 0);
-    const gb = mat.onBeforeCompile; mat.onBeforeCompile = sh => { gb(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * glint * 1.3;'); };
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(index);
+    const mat = groundMaterial();
     const m = this.ground = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = true; this.scene.add(m);
   }
   // a játékos útjai: a csempék közepét összekötő sávok; negatív = rajta vagyunk, soft: még készül
@@ -123,21 +115,8 @@ export class World {
     }
     return { d, soft };
   }
-  paintRoads() {
-    const a = this.ground.geometry.attributes.aMask, n = N * 4 + 1;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, x = i / 4 - HALF, z = j / 4 - HALF, r = this.builtRoad(clamp(x, -HALF + 0.01, HALF - 0.01), clamp(z, -HALF + 0.01, HALF - 0.01));
-      a.array[k * 3] = r.d > 1 ? this.roadBase[k] : Math.max(this.roadBase[k], (1 - smooth(-0.1, 0.16, r.d + (noise(x * 1.7, z * 1.7) - 0.5) * 0.12)) * (r.soft ? 0.5 : 1));
-    }
-    a.needsUpdate = true;
-  }
   skirt() {
-    const rows = 22, bot = -2.25, pos = [], colr = [], index = [], c = new THREE.Color();
-    const layer = (y, u) => {
-      const w = (noise(u * 0.7, 3) - 0.5) * 0.35 + (noise(u * 2.3, 8) - 0.5) * 0.12;
-      const d = y + w;
-      return d > -0.2 ? '#5d3f2a' : d > -0.55 ? '#7b5232' : d > -0.98 ? '#b98f52' : d > -1.12 ? '#8d8578' : d > -1.62 ? '#c5a66c' : '#8f7f73';
-    };
+    const rows = 22, bot = -2.25, pos = [], dep = [], index = [];
     let base = 0;
     const side = (at, nx, nz) => {
       const cnt = N * 4;
@@ -146,25 +125,24 @@ export class World {
         for (let r = 0; r <= rows; r++) {
           const t = r / rows, y = lerp(top, bot, t), out = r === 0 ? 0 : (noise(u * 1.9, y * 3.2) - 0.35) * 0.13;
           pos.push(x + nx * out, y, z + nz * out);
-          c.set(layer(y - top * 0.55, u)); const k = 0.86 + noise(u * 9, y * 14) * 0.26; colr.push(c.r * k, c.g * k, c.b * k);
+          dep.push(y - top * 0.55);
           if (i < cnt && r < rows) { const a = base + i * (rows + 1) + r, b = a + rows + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
         }
       }
       base += (cnt + 1) * (rows + 1);
     };
     side(u => [u, HALF], 0, 1); side(u => [HALF, -u], 1, 0); side(u => [-u, -HALF], 0, -1); side(u => [-HALF, u], -1, 0);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(index); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, std({ roughness: 1 })); m.receiveShadow = true; m.castShadow = true; this.scene.add(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aY', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(index); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, this.earth = earthMaterial()); m.receiveShadow = true; m.castShadow = true; this.scene.add(m);
     reseed(77); const k = new Kit();
     for (let i = 0; i < 90; i++) {
       const u = (rnd() - 0.5) * 27.4, y = -0.7 - rnd() * 1.4, f = i % 4, p = f === 0 ? [u, y, HALF] : f === 1 ? [HALF, y, u] : f === 2 ? [u, y, -HALF] : [-HALF, y, u];
       if (y > height(p[0], p[2]) - 0.35) continue;
       k.blob(0.06 + rnd() * 0.13, ['#a79d90', '#8b8279', '#c3b8a4'][i % 3], ...p, { det: 1, rough: 0.25, s: [1.2, 0.8, 1.2] });
     }
-    this.scene.add(mesh(k.build()));
+    this.scene.add(mesh(k.build(), matBody));
   }
   water() {
-    const uni = { uDeep: { value: col('#0f6079') }, uShallow: { value: col('#4cbcab') } };
     const n = 113, pos = [], dep = [], index = [], map = new Map();
     const vid = (i, j) => { const k = j * n + i; if (!map.has(k)) { map.set(k, pos.length / 3); const x = i / 4 - HALF, z = j / 4 - HALF; pos.push(x, 0, z); dep.push(clamp((WATER_Y - height(x, z)) / 0.5, 0, 1)); } return map.get(k); };
     for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
@@ -172,37 +150,26 @@ export class World {
       const a = vid(i, j), b = vid(i + 1, j), c = vid(i, j + 1), d = vid(i + 1, j + 1); index.push(a, c, b, b, c, d);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDep', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(index); g.computeVertexNormals();
-    const mat = patch(new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.12, metalness: 0.0, transparent: true, opacity: 0.86, envMapIntensity: 1.4 }), {
-      key: 'water', snow: false, vpars: 'attribute float aDep; varying float vDep; varying vec3 vW;', vert: 'vDep = aDep; vW = position;',
-      fpars: `varying float vDep; varying vec3 vW; uniform vec3 uDeep, uShallow, uSky, uSun;
-        float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-        float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x), mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x), f.y); }
-        float wav2(vec2 p){ float t = uTime; return wn(p*2.6 + vec2(t*0.38, t*0.24))*0.62 + wn(p*7.0 - vec2(t*0.55, -t*0.4))*0.38; }
-        float wave(vec2 p){ float t = uTime; return wn(p*2.1 + vec2(t*0.35, t*0.22))*0.55 + wn(p*4.7 - vec2(t*0.5, -t*0.31))*0.3 + wn(p*10.0 + vec2(-t*0.6, t*0.8))*0.15; }`,
-      frag: `float wv = wave(vW.xz), shore = vDep + 0.05*(wv - 0.5) + 0.018*sin(uTime*1.1 + vW.x*2.0 + vW.z*1.6);
-        diffuseColor.rgb = mix(uShallow, uDeep, smoothstep(0.02, 0.8, vDep)) * (0.82 + 0.36*wv);
-        float ca = 1.0 - abs(wn(vW.xz*5.0 + vec2(uTime*0.3, -uTime*0.2)) - wn(vW.xz*5.6 - vec2(uTime*0.25, uTime*0.3))) * 6.0; diffuseColor.rgb += max(0.0, ca) * 0.16 * smoothstep(0.6, 0.1, vDep) * vec3(0.8, 1.0, 0.85);      // fényháló a sekély vízben
-        float foam = smoothstep(0.075, 0.03, shore) * smoothstep(0.3, 0.6, wn(vW.xz*9.0 + uTime*0.2) + 0.25); foam += smoothstep(0.02, 0.0, abs(shore - 0.13 - 0.02*sin(uTime*0.8 + vW.x))) * smoothstep(0.5, 0.75, wn(vW.xz*4.0 - uTime*0.15)) * 0.5;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93), foam * (1.0-uSnow));
-        float ice = uSnow * smoothstep(1.35, 0.7, vDep + 0.3*wn(vW.xz*1.3)); vec3 ic = mix(vec3(0.46,0.62,0.74), vec3(0.74,0.82,0.9), wn(vW.xz*2.3)*0.7 + 0.4*smoothstep(0.35, 0.05, vDep)); float crack = 1.0 - smoothstep(0.0, 0.035, abs(wn(vW.xz*1.9) - 0.5)); diffuseColor.rgb = mix(diffuseColor.rgb, ic + crack*0.12, ice);
-        diffuseColor.a = mix(0.9, 0.97, ice);`,
-    });
-    mat.userData.uniforms = uni; this.waterMat = mat;
-    const base = mat.onBeforeCompile;
-    mat.onBeforeCompile = sh => { base(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { float e = 0.06; float w0 = wav2(vW.xz); vec2 g = vec2(wav2(vW.xz+vec2(e,0.0)) - w0, wav2(vW.xz+vec2(0.0,e)) - w0) / e * 0.12 * (1.0-0.9*ice) * mix(0.45, 1.0, smoothstep(0.06, 0.015, fwidth(vW.x) + fwidth(vW.z))); normal = normalize(normal + (viewMatrix * vec4(-g.x, 0.0, -g.y, 0.0)).xyz); }
-      float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0) * (1.0 - 0.6*ice); vec3 mirror = uSky * (0.25 + 0.2*dot(uSun, vec3(0.33))) ; `).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      diffuseColor.rgb *= 1.0 - 0.7*fr; totalEmissiveRadiance += mirror * fr * 0.85;`); };
-    const m = new THREE.Mesh(g, mat); m.position.y = WATER_Y; m.receiveShadow = true; this.scene.add(m);
+    const mat = this.waterMat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.06, transparent: true, envMapIntensity: 1.5, depthWrite: false }); mat.customProgramCacheKey = () => 'viz';
+    mat.onBeforeCompile = s => { Object.assign(s.uniforms, U); s.vertexShader = 'attribute float aDep; varying float vD; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vD=aDep; vW=position;');
+      s.fragmentShader = 'uniform float uTime,uSnow,uWind,uWet; uniform vec3 uSky,uSun; varying float vD; varying vec3 vW;\n' + NOISE + 'float wv(vec2 p){ return n3(vec3(p.x*5.,p.y*3.6-uTime*.42,uTime*.25))*.6+n3(vec3(p.x*13.+uTime*.3,p.y*9.-uTime*.7,uTime*.4))*.4; }\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float w0=wv(vW.xz), shore=vD+.05*(w0-.5)+.012*sin(uTime*1.1+vW.x*2.+vW.z*1.6); diffuseColor.rgb=mix(vec3(.16,.25,.18),vec3(.024,.088,.082),smoothstep(.08,.85,vD)); diffuseColor.a=smoothstep(0.,.07,vD)*mix(.34,.88,smoothstep(.05,.8,vD));
+        float ca=1.-abs(n3(vec3(vW.xz*6.+vec2(uTime*.25,-uTime*.2),uTime*.2))-n3(vec3(vW.xz*6.7-vec2(uTime*.2,uTime*.25),4.)))*7.; diffuseColor.rgb+=max(0.,ca)*.09*smoothstep(.55,.08,vD)*vec3(.8,1.,.8)*(1.-uSnow);
+        float foam=smoothstep(.085,.03,shore)*smoothstep(.3,.6,n3(vec3(vW.xz*11.,uTime*.3))+.2)*(1.-uSnow); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.82,.78),foam*.7); diffuseColor.a=max(diffuseColor.a,foam*.55);
+        float ice=uSnow*smoothstep(1.3,.7,vD+.3*n3(vec3(vW.xz*1.3,2.))); float crack=1.-smoothstep(0.,.03,abs(n3(vec3(vW.xz*1.9,7.))-.5)); diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.30,.44,.54),vec3(.62,.72,.80),n3(vec3(vW.xz*2.3,1.))*.7+.4*smoothstep(.35,.05,vD))+crack*.12,ice); diffuseColor.a=mix(diffuseColor.a,.96*smoothstep(0.,.02,vD),ice);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.06,.34,ice);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float e=.02; vec2 g=vec2(wv(vW.xz+vec2(e,0.))-w0,wv(vW.xz+vec2(0.,e))-w0)/e*(.016+.016*uWind+.02*uWet)*(1.-.92*ice)*smoothstep(.07,.012,fwidth(vW.x)+fwidth(vW.z)); normal=normalize(normal+(viewMatrix*vec4(-g.x,0.,-g.y,0.)).xyz); }')
+        .replace('#include <opaque_fragment>', 'float fz=pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.)*(1.-.6*ice); outgoingLight+=uSky*fz*(.03+.045*dot(uSun,vec3(.33))); diffuseColor.a=max(diffuseColor.a,fz*.9*smoothstep(0.,.1,vD));\n#include <opaque_fragment>'); };
+    const m = new THREE.Mesh(g, mat); m.position.y = WATER_Y; m.receiveShadow = true; m.renderOrder = 2; this.scene.add(m);
     // a vágott széleken látszó „műgyanta" vízfal
     const p2 = [], ix = []; let b = 0;
     const wall = (at, o) => { let prev = false; for (let i = 0; i <= N * 8; i++) { const [x, z] = at(i / 8 - HALF), h = height(x, z), wet = h < WATER_Y; if (wet) { p2.push(x + o[0], WATER_Y, z + o[1], x + o[0], h, z + o[1]); if (prev) ix.push(b - 2, b - 1, b, b, b - 1, b + 1); b += 2; } prev = wet; } };
     wall(u => [u, -HALF], [0, -0.05]); wall(u => [-HALF, u], [-0.05, 0]);
     const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setIndex(ix); g2.computeVertexNormals();
-    this.scene.add(new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ color: '#3f97a3', roughness: 0.1, transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
+    this.scene.add(new THREE.Mesh(g2, new THREE.MeshStandardMaterial({ color: '#2b6f72', roughness: 0.1, transparent: true, opacity: 0.8, side: THREE.DoubleSide })));
     // kavicsok, nád
     reseed(41); const k = new Kit();
-    for (let i = 0; i < 900 && k.parts.length < 240; i++) {
+    for (let i = 0; i < 1500 && k.parts.length < 460; i++) {
       const x = (rnd() - 0.5) * 27.5, z = (rnd() - 0.5) * 27.5, w = waterField(x, z).w;
       if (w > 0.28 || w < -0.35) continue;
       const h = height(x, z);
@@ -213,12 +180,11 @@ export class World {
   }
   plinth() {
     const k = new Kit(); reseed(5);
-    k.box(29.5, 0.95, 29.5, '#7d4a2c', 0, -3.32, 0, { bev: 0.16, vary: 0 }); k.box(28.75, 0.22, 28.75, '#93592f', 0, -2.44, 0, { bev: 0.08, vary: 0 });
-    for (let i = 0; i < 70; i++) { const y = -3.2 + rnd() * 0.72, l = 1 + rnd() * 5, u = (rnd() - 0.5) * (28 - l); const c = i % 2 ? '#6d3f25' : '#8c5533'; if (i % 4 === 0) k.box(l, 0.012, 0.01, c, u, y, 14.752); else if (i % 4 === 1) k.box(0.01, 0.012, l, c, 14.752, y, u); else if (i % 4 === 2) k.box(l, 0.012, 0.01, c, u, y, -14.752); else k.box(0.01, 0.012, l, c, -14.752, y, u); }
-    const g = mesh(k.build(), std({ roughness: 0.45 })); this.scene.add(g);
+    k.box(29.5, 0.95, 29.5, '#7d4a2c', 0, -3.32, 0, { bev: 0.12, vary: 0 }); k.box(28.75, 0.22, 28.75, '#93592f', 0, -2.44, 0, { bev: 0.08, vary: 0 });
+    this.scene.add(mesh(k.build(), matBody));
     this.plates = []; const p = this.plate(() => this.sim.name || L.ui.title, 4.6, 0.62); p.position.set(0, -2.86, 14.78); this.scene.add(p);
   }
-  nameplate() { for (const f of this.plates) f(); }
+  nameplate() { for (const f of this.plates) f(); this.fields?.relabel(); }
   plate(name, w, h) {                      // réztábla; nyelvváltáskor újraíródik
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * h / w / 4) * 4; const H = cv.height, x = cv.getContext('2d');
     const gr = x.createLinearGradient(0, 0, 1024, H); gr.addColorStop(0, '#c99b45'); gr.addColorStop(0.5, '#f1d488'); gr.addColorStop(1, '#b98a3a');
@@ -227,58 +193,18 @@ export class World {
     const draw = () => { x.fillStyle = gr; x.fillRect(0, 0, 1024, H); x.strokeRect(16, 16, 992, H - 32); x.fillStyle = '#4f3510'; x.font = '74px "Paytone One", Georgia, serif'; x.fillText(name(), 512, H / 2 + 6); t.needsUpdate = true; }; this.plates.push(draw); draw();
     return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), [0, 1, 2, 3, 5].reduce((a, i) => (a[i] = new THREE.MeshStandardMaterial({ color: '#b98a3a', roughness: 0.4 }), a), [,,,, new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.25 })]));
   }
-  bridge() {
-    const k = new Kit(), n = 13; reseed(9);
-    for (let i = 0; i < n; i++) { const t = i / (n - 1) * 2 - 1; k.box(BRIDGE.wid, 0.04, 0.17, i % 2 ? '#a9835a' : '#997249', 0, 0.09 + 0.24 * (1 - t * t), t * BRIDGE.len / 2, { r: [t * 0.35, 0, 0], vary: 0.1 }); }
-    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const t = i / 2 - 1, y = 0.1 + 0.24 * (1 - t * t), x = s * BRIDGE.wid / 2; k.box(0.045, 0.3, 0.045, '#7d5a3c', x, y, t * 1.15); if (i < 4) { const u = (i + 1) / 2 - 1; k.rod([x, y + 0.28, t * 1.15], [x, 0.1 + 0.24 * (1 - u * u) + 0.28, u * 1.15], 0.018, '#7d5a3c'); } }
-    const g = mesh(k.build()); g.position.set(BRIDGE.x, 0, BRIDGE.z); g.rotation.y = -BRIDGE.a; this.scene.add(g);
-  }
+  bridge() { const g = bridge(mats); g.position.set(BRIDGE.x, 0.03, BRIDGE.z); g.rotation.y = -BRIDGE.a; this.scene.add(g); }
 
   // --- fű, fák ------------------------------------------------------------
-  grass() {
-    const per = this.q.grass, k = new Kit(); reseed(3);
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.5, r = 0.03, h = 0.075 + rnd() * 0.06, x = Math.cos(a) * r, z = Math.sin(a) * r, g = new THREE.BufferGeometry(), c = Math.cos(a) * 0.014, s = Math.sin(a) * 0.014;
-      g.setAttribute('position', new THREE.Float32BufferAttribute([x - s, 0, z + c, x + s, 0, z - c, x * 2.3, h, z * 2.3], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-      k.add(g, '#ffffff', { grad: [0, 0.12, 0.72, 1.2], vary: 0.05 });
-    }
-    const m = this.tufts = new THREE.InstancedMesh(k.geo(), matGrass, N * N * per); m.receiveShadow = true; m.frustumCulled = false;
-    this.tuftM = [];
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (let q = 0; q < per; q++) {
-      const s = j * 991 + i * 37 + q * 7.7, x = i - HALF + hash(s, 1), z = j - HALF + hash(s, 2), h = height(x, z);
-      const okp = roadMask(x, z) > 0.16 && waterField(x, z).w > 0.3;
-      this.tuftM.push(okp ? compose(x, h - 0.005, z, hash(s, 3) * 6.28, 0.75 + hash(s, 4) * 0.8).clone() : null);
-    }
-    this.scene.add(m); this.refreshGrass();
-  }
-  refreshGrass() {
-    const per = this.q.grass;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const c = this.sim.grid[idx(i, j)], open = c === null || c === 'domb' || c === 'viz' || c === 'ut' || c?.type === 'fa';
-      const road = c === 'utalap' || this.sim.roads.has(idx(i, j));
-      for (let q = 0; q < per; q++) { const n = idx(i, j) * per + q, m = this.tuftM[n]; this.tufts.setMatrixAt(n, m && (open || road) && !(road && this.builtRoad(m.elements[12], m.elements[14]).d < 0.1) ? m : ZERO); }
-    }
-    this.tufts.instanceMatrix.needsUpdate = true;
-  }
-  trees() {
-    this.treeM = {};
-    for (const k in treeGeo) {
-      reseed(k.length * 101); const m = new THREE.InstancedMesh(treeGeo[k](), matTree, 330);
-      m.customDepthMaterial = depthTree; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.treeM[k] = m; this.scene.add(m);
-    }
-    this.refreshTrees();
-  }
   refreshTrees() {
-    const n = {}; for (const k in this.treeM) n[k] = 0;
-    this.treeAt = [];
-    const put = (kind, x, z, s, r) => { const m = this.treeM[kind]; if (n[kind] < 330) m.setMatrixAt(n[kind]++, compose(x, height(x, z), z, r, s, s * (0.92 + hash(x, z) * 0.2))); };
+    const l = []; this.treeAt = [];
     for (const b of this.sim.buildings) if (b.type === 'fa') {
       const h = hash(b.i * 1.7, b.j * 2.3), h2 = hash(b.j * 3.1, b.i * 1.1), x = tileX(b.i) + (h - 0.5) * 0.35, z = tileX(b.j) + (h2 - 0.5) * 0.35, hill = height(x, z) > 0.25, wet = waterField(x, z).w < 2.2;
       const own = LAND[map.land].fa, kind = own ? own[Math.floor(h * 2.999)] : hill ? (h < 0.4 ? 'fenyo' : h < 0.8 ? 'akac' : 'nyar') : wet && h < 0.6 ? 'nyar' : h < 0.45 ? 'gyumolcs' : 'akac';
-      const s = 0.82 + h2 * 0.45; put(kind, x, z, s, h * 6.28); this.treeAt.push([x, z]);
+      const s = 0.82 + h2 * 0.4, put = (k, X_, Z_, sc, r) => l.push([k, X_, height(X_, Z_) - 0.01, Z_, r, sc, 0.92 + hash(X_, Z_) * 0.2]); put(kind, x, z, s * (kind === 'gyumolcs' ? 1.1 : 1), h * 6.28); this.treeAt.push([x, z]);
       if (h2 > 0.45) put('bokor', x + (h - 0.5) * 0.9, z + 0.32, 0.6 + h * 0.6, h2 * 6);
     }
-    for (const k in this.treeM) { this.treeM[k].count = n[k]; this.treeM[k].instanceMatrix.needsUpdate = true; }
+    this.forest.set('fo', l);
   }
 
   // --- épületek -----------------------------------------------------------
@@ -311,67 +237,20 @@ export class World {
   }
 
   // --- táblák -------------------------------------------------------------
-  fieldsInit() {
-    const k = new Kit(), rows = 20, p = [], ix = [];
-    for (let r = 0; r <= rows; r++) for (let i = 0; i <= 2; i++) { const t = r / rows, e = 0.022 + 0.018 * Math.sin(t * Math.PI * 2 * 5 - Math.PI / 2); p.push(i / 2 - 0.5, e, t - 0.5); if (r < rows && i < 2) { const a = r * 3 + i; ix.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
-    this.soil = new THREE.InstancedMesh(g, patch(std({ vertexColors: false, roughness: 1 }), {
-      key: 'soil', vpars: 'varying vec3 vW;', vert: 'vW = (instanceMatrix * vec4(position,1.0)).xyz;', fpars: 'varying vec3 vW;',
-      frag: 'diffuseColor.rgb *= vColor * (0.8 + 0.4 * fract(sin(dot(floor(vW.xz*22.0), vec2(12.9,78.2)))*43758.5)) * (0.62 + 9.0 * clamp(vW.y - 0.016, 0.0, 0.05));',
-    }), N * N);
-    this.soil.receiveShadow = true; this.soil.frustumCulled = false; this.soil.count = 0;
-    this.soil.setColorAt(0, col('#fff')); this.scene.add(this.soil);
-    this.cropG = {}; for (const c in cropGeo) { reseed(c.length * 37 + 1); this.cropG[c] = cropGeo[c](); }
-    this.fv = new Map(); this.fieldT = 0;
+  fieldsInit() {      // földet, növényt, névtáblát a makett/fields.js rajzol
+    this.fields = new Fields(this.scene, this.sim); this.fv = new Map(); this.fieldT = 0;
     const s = this.sim; for (const f of s.fields) this.syncField(f);
-    s.on('fieldNew', f => { this.syncField(f); this.dirtyGrass = this.dirtySoil = true; }).on('field', f => this.syncField(f)).on('tile', ({ f }) => this.syncField(f))
-      .on('fieldGone', f => { const v = this.fv.get(f); if (v?.m) { this.scene.remove(v.m); v.m.dispose(); } if (v?.irr) this.scene.remove(v.irr); this.fv.delete(f); this.dirtyGrass = this.dirtySoil = true; });
-    this.dirtySoil = true;
+    s.on('fieldNew', f => { this.syncField(f); this.dirtyGrass = true; }).on('field', f => this.syncField(f)).on('tile', ({ f }) => this.syncField(f))
+      .on('fieldGone', f => { const v = this.fv.get(f); this.fields.drop(f); if (v?.irr) this.scene.remove(v.irr); this.fv.delete(f); this.dirtyGrass = true; }); this.dirtyGrass = true;
   }
   syncField(f) {
     let v = this.fv.get(f); if (!v) this.fv.set(f, v = {});
-    const kind = f.crop || (f.stage === 'tarlo' && f.lastCrop) || null, dens = CROP_GRID[kind] - (this.q.crop < 1 && CROP_GRID[kind] > 3 ? 1 : 0);
-    if (v.kind !== kind) {
-      if (v.m) { this.scene.remove(v.m); v.m.geometry.dispose(); v.m.dispose(); v.m = null; }
-      v.kind = kind;
-      if (kind) {
-        const n = dens * dens, g = this.cropG[kind].clone(), cnt = f.w * f.d * n;
-        v.st = new THREE.InstancedBufferAttribute(new Float32Array(cnt * 3), 3); v.st.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aState', v.st);
-        const m = v.m = new THREE.InstancedMesh(g, matCrop, cnt); m.customDepthMaterial = depthCrop; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; v.n = n;
-        let q = 0;
-        for (let t = 0; t < f.w * f.d; t++) for (let a = 0; a < dens; a++) for (let b = 0; b < dens; b++) {
-          const i = f.i + t % f.w, j = f.j + (t / f.w | 0), s = i * 31 + j * 57 + a * 3.3 + b * 7.1, jit = 0.32 / dens;
-          m.setMatrixAt(q++, compose(i - HALF + (a + 0.5) / dens + (hash(s, 1) - 0.5) * jit, 0.03, j - HALF + (b + 0.5) / dens + (hash(s, 2) - 0.5) * jit, hash(s, 3) * 6.28, 0.86 + hash(s, 4) * 0.3));
-        }
-        this.scene.add(m);
-      }
-    }
-    if (kind) {
-      const g = f.growth, size = 0.07 + 0.93 * smooth(0, 0.85, g), hp = f.stage === 'tarlo' ? 1 : clamp(f.health / 100 * (f.moist < 12 ? 0.8 : 1), 0.15, 1), stub = kind === 'buza' || kind === 'kukorica' ? 0.17 : 0, a = v.st.array;
-      for (let t = 0, q = 0; t < f.tiles.length; t++) {
-        const s = f.tiles[t], sz = s === T_SOWN ? size : s === T_CUT ? stub : 0, rp = s === T_CUT ? 1 : g;
-        for (let n = 0; n < v.n; n++) { a[q++] = sz; a[q++] = rp; a[q++] = hp; }
-      }
-      v.st.needsUpdate = true;
-    }
+    this.fields.sync(f);
     if (f.irrig && !v.irr) {
       const k = new Kit(); v.heads = [];
       for (let b = 1; b < f.d + 1; b += 2) for (let a = 1; a < f.w + 1; a += 2) { const x = Math.min(a, f.w - 0.5) - 0.0, z = Math.min(b, f.d - 0.5); k.rod([x, 0, z], [x, 0.62, z], 0.014, '#aeb6bb'); k.box(0.07, 0.03, 0.03, '#2b4a9b', x, 0.61, z); v.heads.push([f.i - HALF + x, 0.66, f.j - HALF + z]); }
       v.irr = mesh(k.build()); v.irr.position.set(f.i - HALF, 0, f.j - HALF); this.scene.add(v.irr);
     }
-    this.dirtySoil = true;
-  }
-  syncSoil() {
-    let n = 0; const dry = col('#a37f56'), wet = col('#5c3d29'), raw = col('#b08d62'), c = new THREE.Color();
-    for (const f of this.sim.fields) {
-      const rot = f.w >= f.d ? 0 : Math.PI / 2, m = f.moist / 100;
-      for (let t = 0; t < f.tiles.length; t++) {
-        const turned = f.tiles[t] !== T_RAW || f.stage === 'ures';
-        this.soil.setMatrixAt(n, compose(tileX(f.i + t % f.w), 0.016, tileX(f.j + (t / f.w | 0)), rot, 1.002, turned ? 1 : 0.35));
-        c.copy(turned ? dry : raw).lerp(wet, turned ? 0.15 + m * 0.75 : m * 0.45); this.soil.setColorAt(n++, c);
-      }
-    }
-    this.soil.count = n; this.soil.instanceMatrix.needsUpdate = true; this.soil.instanceColor.needsUpdate = true;
   }
 
   // --- felhők, csapadék ---------------------------------------------------
@@ -403,13 +282,13 @@ export class World {
     const s = this.sim, t = (s.day % 12 + s.time) / 12, cur = LOOK[s.season], nxt = LOOK[(s.season + 1) % 4], k = smooth(0.78, 1, t) * 0.5, p = 0.5 + smooth(0, 0.18, t) * 0.5, prv = s.day < 12 ? cur : LOOK[(s.season + 3) % 4];
     const mix = f => { let a = f(cur); if (t < 0.18) a = blend(f(prv), a, p); return k ? blend(a, f(nxt), k) : a; };
     const blend = (a, b, q) => typeof a === 'number' ? lerp(a, b, q) : col(a).lerp(col(b), q);
-    const T = LAND[map.land].tint, wash = c => { c.r *= T[0]; c.g *= T[1]; c.b *= T[2]; return c; };      // minden tájnak saját zöldje van
+    const T = LAND[map.land].tint.map(v => 1 + (v - 1) * 0.7), wash = c => { c.r *= T[0]; c.g *= T[1]; c.b *= T[2]; return c; };      // minden tájnak saját zöldje van
     return { top: col(mix(l => l.bg[0])), low: col(mix(l => l.bg[1])), ga: wash(col(mix(l => l.ga))), gb: wash(col(mix(l => l.gb))), la: col(mix(l => l.la)), lb: col(mix(l => l.lb)), leaf: mix(l => l.leaf), bloom: mix(l => l.bloom), snow: mix(l => l.snow) };
   }
   applySeason(k) {
     const n = this.lookNow(), c = this.look;
     for (const q in n) c[q] = typeof n[q] === 'number' ? lerp(c[q], n[q], k) : c[q].lerp(n[q], k);
-    U.uGrassA.value.copy(c.ga); U.uGrassB.value.copy(c.gb); U.uLeafA.value.copy(c.la); U.uLeafB.value.copy(c.lb); U.uLeafSize.value = c.leaf; U.uBloom.value = c.bloom; U.uSnow.value = c.snow;
+    U.uGrassA.value.copy(c.ga); U.uGrassB.value.copy(c.gb); for (const [u, q] of [[U.uLeafA, c.la], [U.uLeafB, c.lb]]) u.value.setRGB(q.r / LEAF0.r, q.g / LEAF0.g, q.b / LEAF0.b); U.uLeafSize.value = c.leaf; U.uBloom.value = c.bloom; U.uSnow.value = c.snow;
   }
 
   update(dt, simDt, cam, fx) {
@@ -427,16 +306,16 @@ export class World {
     let a = SKY[0], b = SKY[1]; for (let i = 0; i < SKY.length - 1; i++) if (this.tod >= SKY[i][0]) { a = SKY[i]; b = SKY[i + 1]; }
     const t = smooth(0, 1, (this.tod - a[0]) / (b[0] - a[0])), mixc = (o, i) => o.set(a[i]).lerp(col(b[i]), t), el = lerp(a[1], b[1], t), az = lerp(a[2], b[2], t);
     this.night = lerp(a[8], b[8], t);
-    const near = this.aim && this.aim.dist < 17, sr = near ? 14 : 20.5 + (edge.x1 - edge.x0 - 2 * HALF) * 0.42, tx = near ? Math.round(this.aim.x / 2) * 2 : (edge.x0 + edge.x1) / 2, tz = near ? Math.round(this.aim.z / 2) * 2 : 0, sc = this.sun.shadow.camera;
-    if (sc.right !== sr) { Object.assign(sc, { left: -sr, right: sr, top: sr, bottom: -sr }); sc.updateProjectionMatrix(); }
-    this.sun.target.position.set(tx, 0, tz); this.sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(48).add(this.sun.target.position);
-    mixc(this.sun.color, 3); this.sun.intensity = lerp(a[4], b[4], t) * (1 - this.dark * 0.62) * (w === 'hoseg' ? 1.06 : 1) * (1 - U.uSnow.value * 0.3);
+    const D = this.aim?.dist ?? 40, far = 20.5 + (edge.x1 - edge.x0 - 2 * HALF) * 0.42, sr = clamp(D * 0.62, 5.5, far), whole = sr > far - 0.5, sc = this.sun.shadow.camera, sp = sr * 2 / this.sun.shadow.mapSize.x * 8, sx = whole ? (edge.x0 + edge.x1) / 2 : clamp(this.aim.x, edge.x0, edge.x1), sz = whole ? 0 : clamp(this.aim.z, -HALF, HALF), tx = Math.round(sx / sp) * sp, tz = Math.round(sz / sp) * sp;
+    if (this.sun.shadow.normalBias === 0 || Math.abs(sc.right - sr) > sr * 0.03) { Object.assign(sc, { left: -sr, right: sr, top: sr, bottom: -sr }); sc.updateProjectionMatrix(); this.sun.shadow.normalBias = 0.003 + sr * 0.0012; } Object.assign(this.sunAt, { x: tx, z: tz, r: sc.right });
+    this.sun.target.position.set(tx, 0, tz); this.sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(48); U.uSunV.value.copy(this.sun.position).normalize().transformDirection(cam.matrixWorldInverse); this.sun.position.add(this.sun.target.position);
+    mixc(this.sun.color, 3); this.sun.intensity = lerp(a[4], b[4], t) * (1 - this.dark * 0.62) * (w === 'hoseg' ? 1.06 : 1) * (1 - U.uSnow.value * 0.4);
     mixc(this.hemi.color, 5); mixc(this.hemi.groundColor, 6); this.hemi.intensity = lerp(a[7], b[7], t) * (1 - this.dark * 0.12) * (1 - U.uSnow.value * 0.1);
     this.flash = Math.max(0, (this.flash || 0) - dt * 3.2); this.hemi.intensity += this.flash * 3.5;
-    const nite = col('#2b3164'), dk = Math.max(this.night * 0.88, this.dark * 0.36);
-    this.bg.uTop.value.copy(this.look.top).lerp(nite, dk); this.bg.uLow.value.copy(this.look.low).lerp(col('#171a3c'), dk); this.dusk = smooth(0.62, 0.74, this.tod) * smooth(0.83, 0.77, this.tod) * (1 - this.dark); this.bg.uTop.value.lerp(col('#ffc18a'), this.dusk * 0.75); this.bg.uLow.value.lerp(col('#d8606c'), this.dusk * 0.7); this.bg.uTop.value.addScalar(this.flash * 0.25); U.uSky.value.copy(this.bg.uTop.value).lerp(WHITE, 0.72 * (1 - this.dusk * 0.6) * (1 - this.night * 0.8)); U.uSun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * (1 - this.night * 0.6));
-    matGlow.emissiveIntensity = this.night * 2.6 + this.dark * 0.25; for (const l of this.lamps) l.intensity = this.night * 5.5;
-    this.scene.environmentIntensity = lerp(0.42, 0.12, this.night) * (1 - this.dark * 0.25);
+    U.uSunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.5 * (1 - this.night * 0.7)); const nite = col('#2b3164'), dk = Math.max(this.night * 0.88, this.dark * 0.36);
+    this.bg.uTop.value.copy(this.look.top).lerp(nite, dk); this.bg.uLow.value.copy(this.look.low).lerp(col('#171a3c'), dk); this.dusk = smooth(0.62, 0.74, this.tod) * smooth(0.83, 0.77, this.tod) * (1 - this.dark); this.bg.uTop.value.lerp(col('#e0b596'), this.dusk * 0.7); this.bg.uLow.value.lerp(col('#cf9a80'), this.dusk * 0.7); this.bg.uTop.value.addScalar(this.flash * 0.25); U.uSky.value.copy(this.bg.uTop.value).lerp(WHITE, 0.72 * (1 - this.dusk * 0.6) * (1 - this.night * 0.8)); U.uSun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * (1 - this.night * 0.6));
+    matGlow.emissiveIntensity = this.night * 3.2 + this.dark * 0.25; for (const l of this.lamps) l.intensity = this.night * 5.5;
+    this.scene.environmentIntensity = lerp(0.62, 0.17, this.night) * (1 - this.dark * 0.2) * (1 - this.dusk * 0.25);
 
     // felhők: fentről áttetszők, alulról vattaszerűek
     const see = smooth(5.5, 13, cam.position.y); this.cloudMat.opacity = lerp(0.96, 0, see); this.cloudMat.color.set('#ffffff').lerp(col('#7c8399'), this.dark); this.cloudMat.depthWrite = see < 0.4;
@@ -453,11 +332,12 @@ export class World {
       if (g.userData.pop !== undefined) { const p = g.userData.pop = g.userData.pop + dt * 2.2; const e = p >= 1 ? 1 : 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2; g.scale.set(1, Math.max(0.01, e), 1).multiplyScalar(Math.min(1, 0.6 + p * 0.4)); if (p >= 1) { g.scale.setScalar(1); delete g.userData.pop; } }
     }
     // növekvő táblák ritkított frissítése
-    this.fieldT -= dt; if (this.fieldT <= 0) { this.fieldT = 0.3; for (const f of this.sim.fields) if (f.stage === 'no') this.syncField(f); this.dirtySoil = true; }
-    if (this.dirtySoil) { this.syncSoil(); this.dirtySoil = false; }
+    this.fieldT -= dt; if (this.fieldT <= 0) { this.fieldT = 0.3; for (const f of this.sim.fields) if (f.stage === 'no') this.syncField(f); this.fields.dirtySoil = true; }
     if (this.dirtyTrees) { this.refreshTrees(); this.dirtyTrees = false; }
-    if (this.dirtyRoad) { this.paintRoads(); this.dirtyRoad = false; }
-    if (this.dirtyGrass) { this.refreshGrass(); this.dirtyGrass = false; }
+    if (this.dirtyRoad || this.dirtyGrass) { this.paintMap(); this.dirtyRoad = this.dirtyGrass = false; }
+    // mi látszik, és milyen részletesen
+    this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const L_ = this.lod, eye = cam.position;
+    this.turf.update(eye, this.fr, L_.grass); this.forest.update(eye, this.fr, this.sunAt, L_); this.fields.update(cam, this.fr, this.sunAt, L_); for (const g of this.buildings.values()) pickLod(g, eye.distanceTo(g.position), L_.near);
     if (this.sim.season !== 3 && simDt > 0) for (const f of this.sim.fields) if (f.irrig && f.pumpOn && f.moist < 73) for (const h of this.fv.get(f)?.heads || []) if (Math.random() < dt * 26) { const a = U.uTime.value * 2.4 + h[0], v = 0.7 + Math.random() * 0.7; fx.spawn('viz', h[0], h[1], h[2], Math.cos(a) * v, 1.5, Math.sin(a) * v); }
   }
 }
