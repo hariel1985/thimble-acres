@@ -1,5 +1,5 @@
 // A gazdaság szimulációja. Nem ismeri a megjelenítést: eseményeket küld, amelyekre a nézet feliratkozik.
-import { N, idx, inMap, baseGrid, setMap, mix, map, LAND, lands, clamp, hash, tileX, PARK_I, PARK_J } from './map.js';
+import { N, idx, inMap, baseGrid, setMap, startSites, mix, map, LAND, lands, clamp, hash, tileX, PARK_I, PARK_J } from './map.js';
 import { L, LANGS } from './i18n.js';
 import {
   DAY_SEC, SEASON_DAYS, CROPS, GOODS, BULK, BUILDINGS, MACHINES, COST, GROUND, RUN, BREAK, ROAD_PACE, FIELD_MIN, FIELD_MAX,
@@ -49,7 +49,7 @@ export class Sim {
     this.weather = 'napos';
     this.forecast = ['felhos', 'eso', 'napos', 'napos'];
     this.putFixed('haz', 11, 11); this.putFixed('gepszin', 16, 12); this.putFixed('gemes', 11, 14); this.putFixed('malom', 3, 2);
-    const S = map.start; for (const k of ['silo', 'tyuk', 'viragos', 'bala']) this.putBuilding(k, ...S[k], true);
+    const S = map.start; for (const [k, at] of startSites(this.k.start)) this.putBuilding(k, ...at, true);      // a nehézség dönti el, mi áll már
     const a = this.putField(...S.ripe, true), b = this.putField(...S.bare, true);
     this.firstRoad(); this.scatterTrees();
     Object.assign(a, { crop: 'buza', stage: 'no', growth: 0.8, moist: 62 }); a.tiles.fill(T_SOWN);

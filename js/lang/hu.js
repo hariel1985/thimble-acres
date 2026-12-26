@@ -198,7 +198,7 @@ export default {
 
     bank: 'Bank', loan: 'Hitel', interest: 'Napi kamat', borrow: x => `Felvétel, ${x}`, repay: x => `Törlesztés, ${x}`,
     insurance: cost => `Vihar- és aszálykár-biztosítás, napi ${cost}`, insuranceHint: 'A tönkrement termés értékének négyötödét megtéríti.',
-    difficulty: 'Nehézség', diff: { konnyu: ['Könnyű', 'Több kezdőpénz, olcsóbb fenntartás, enyhe viharok.'], kozepes: ['Közepes', 'Ésszel gazdálkodva szépen gyarapszik a tanya.'], nehez: ['Nehéz', 'Kevés pénz, drága üzem, erős viharok. Tartalék nélkül csőd.'] }, begin: 'Kezdjük!',
+    difficulty: 'Nehézség', startWith: l => l ? `Induláskor már áll: ${l}.` : 'Induláskor csak a ház, a gépszín, a gémeskút és a malom áll. A többit neked kell felépítened.', diff: { konnyu: ['Könnyű', 'Több pénz és épület az induláskor, olcsóbb fenntartás, enyhe viharok.'], kozepes: ['Közepes', 'Ésszel gazdálkodva szépen gyarapszik a tanya.'], nehez: ['Nehéz', 'Csupasz udvar, drága üzem, erős viharok. Tartalék nélkül csőd.'] }, begin: 'Kezdjük!',
     thisSeason: x => `Ez az évszak: ${x}`, noMoves: 'Még nem volt mozgás.',
 
     music: 'Zene', dof: 'Makett-hatás (mélységélesség)', cuts: 'Filmes közbevágások tétlenségkor', fps: 'Képkocka/másodperc kijelzése',

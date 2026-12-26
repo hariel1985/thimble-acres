@@ -71,11 +71,11 @@ export const MACHINES = {
 export const COST = { fieldTile: 900, irrigTile: 750, irrigDay: 20, clearTree: 700, feedPrice: 1.25, roadTile: 600, farmDay: 600, landTile: 6, fuel: 24, dung: 130, insure: 6 };
 export const SOIL = { start: 78, rest: 0.6, grow: 0.12, dung: 22, dungTile: 0.3, repeat: [0.78, 0.62] };
 export const SAT = 0.1;                   // naponta a telítettség ekkora része múlik el
-// cost: működési költségek, price: árak, risk: viharkár, brk: lerobbanás
+// cost: működési költségek, price: árak, risk: viharkár, brk: lerobbanás, start: mi áll már az induláskor (a ház, a gépszín, a gémeskút és a malom mindig)
 export const DIFF = {
-  konnyu:  { money: 170000, cost: 0.7,  price: 1.08, risk: 0.6, brk: 0.5 },
-  kozepes: { money: 120000, cost: 1,    price: 1,    risk: 1,   brk: 1 },
-  nehez:   { money: 100000, cost: 1.25, price: 0.96, risk: 1.4, brk: 1.4 },
+  konnyu:  { money: 170000, cost: 0.7,  price: 1.08, risk: 0.6, brk: 0.5, start: ['silo', 'tyuk', 'viragos', 'bala', 'szelkut', 'mehes'] },
+  kozepes: { money: 120000, cost: 1,    price: 1,    risk: 1,   brk: 1,   start: ['silo', 'tyuk', 'viragos', 'bala'] },
+  nehez:   { money: 115000, cost: 1.25, price: 0.96, risk: 1.4, brk: 1.4, start: [] },
 };
 // a gépek haladása: az úton teljes tempó, a füvön csak döcögnek, sárban még lassabban
 export const GROUND = { off: 0.24, mud: 0.68, work: 0.72 };

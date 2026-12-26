@@ -126,6 +126,14 @@ const withYard = opt => { const s = rich(opt); return [s, s.buildings.find(b => 
   for (const d in DIFF) { const s = new Sim(null, { diff: d }); ok(s.money === DIFF[d].money && s.diff === d, `nehézség ${d}`); same(s); }
   ok(new Sim(null, { diff: 'nehez' }).dailyCost() > new Sim(null, { diff: 'konnyu' }).dailyCost(), 'nehezebb nem drágább'); ok(new Sim(null, { diff: 'x' }).diff === 'kozepes', 'ismeretlen nehézség');
 }
+{ // induló épületek: a nehézség dönti el, mi áll; minden térképen elférnek, és semmit nem takarnak el
+  const have = s => s.buildings.filter(b => !b.fixed && b.type !== 'fa').map(b => b.type).sort().join();
+  for (let n = 0; n < 60; n++) for (const d in DIFF) {
+    const s = new Sim(null, { diff: d, map: n * 137 }); ok(have(s) === [...DIFF[d].start].sort().join(), `${d}, ${n * 137}. térkép: ${have(s)}`);
+    ok(s.buildings.every(b => { for (let j = 0; j < b.d; j++) for (let i = 0; i < b.w; i++) if (s.cell(b.i + i, b.j + j) !== b) return false; return true; }) && s.fields.every(f => s.cell(f.i, f.j) === f && s.cell(f.i + f.w - 1, f.j + f.d - 1) === f), `${d}, ${n * 137}. térkép: egymásra épült`);
+  }
+  const h = new Sim(null, { diff: 'nehez' }), k = new Sim(null, { diff: 'konnyu' }); ok(h.capacity < k.capacity && h.herds() === 0 && k.herds() === 1, 'a nehéz tanya nem csupasz'); same(h); same(k); run(h, 20); ok(Number.isFinite(h.money), 'nehéz kezdés pénze'); same(h);
+}
 { // az első változattal készült mentés betöltődik és tovább játszható
   const o = JSON.parse(readFileSync(new URL('./regi-mentes.json', import.meta.url))), s = new Sim(o);
   ok(s.fields.length === o.fields.length && s.machines.length === o.machines.length && s.money === o.money, 'régi mentés tartalma');

@@ -197,7 +197,7 @@ export default {
 
     bank: 'Bank', loan: 'Loan', interest: 'Daily interest', borrow: x => `Borrow ${x}`, repay: x => `Repay ${x}`,
     insurance: cost => `Storm and drought insurance, ${cost} a day`, insuranceHint: 'It pays back four fifths of the value of the lost crop.',
-    difficulty: 'Difficulty', diff: { konnyu: ['Easy', 'More starting money, cheaper upkeep, mild storms.'], kozepes: ['Normal', 'Farm sensibly and your land will prosper.'], nehez: ['Hard', 'Little money, high costs, fierce storms. No savings means bankruptcy.'] }, begin: 'Let\'s go!',
+    difficulty: 'Difficulty', startWith: l => l ? `Already standing: ${l}.` : 'Only the house, machine shed, sweep well and windmill are standing. The rest is up to you.', diff: { konnyu: ['Easy', 'More money and buildings to start with, cheaper upkeep, mild storms.'], kozepes: ['Normal', 'Farm sensibly and your land will prosper.'], nehez: ['Hard', 'A bare yard, high costs, fierce storms. No savings means bankruptcy.'] }, begin: 'Let\'s go!',
     thisSeason: x => `This season: ${x}`, noMoves: 'No transactions yet.',
 
     music: 'Music', dof: 'Miniature effect (depth of field)', cuts: 'Cinematic shots when idle', fps: 'Show frames per second',

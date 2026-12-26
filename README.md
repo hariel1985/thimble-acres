@@ -20,7 +20,7 @@ A whole farm that fits on your table. Thimble Acres is a small 3D farm managemen
 - Roads you build yourself. Off the road, vehicles crawl
 - Buildings that take days to finish, workshops for flour, bread, cheese and more
 - A market that reacts to what you sell, customer orders, loans and insurance
-- Three difficulty levels
+- Three difficulty levels, each with its own starting money and starting buildings
 
 **A living place**
 

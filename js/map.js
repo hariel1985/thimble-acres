@@ -147,6 +147,12 @@ function good() {
   for (const [x, z] of [[13.8, -3.2], [13.8, 6.5], [-13.8, 8.6]]) { const h = height(x, z); if (h < -0.05 || h > 0.5) return false; }      // ide csatlakoznak a megvehető makettdarabok
   return g.filter(c => c === null).length > 430;
 }
+// az induló épületek helye: a legtöbbé előre adott, a szélkút a ház mögé, a méhes a szántó mellé kerül, a legközelebbi szabad helyre
+export function startSites(kinds) {
+  const S = map.start, g = baseGrid(), full = [...KEEP, [13, 17, 14, 21], ...['ripe', 'bare'].map(k => [S[k][0], S[k][1], S[k][0] + S[k][2], S[k][1] + S[k][3]]), [...S.tyuk, S.tyuk[0] + 3, S.tyuk[1] + 3], [...S.silo, S.silo[0] + 2, S.silo[1] + 2], [...S.bala, S.bala[0] + 1, S.bala[1] + 1], [...S.viragos, S.viragos[0] + 1, S.viragos[1] + 1]];
+  const near = (x, z, w) => { for (const gap of [1, 0]) { let best = null; for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - w; i++) { let ok = !full.some(q => i < q[2] + gap && i + w > q[0] - gap && j < q[3] + gap && j + 1 > q[1] - gap); for (let a = 0; a < w && ok; a++) ok = g[idx(i + a, j)] === null; const e = Math.hypot(i - x, j - z); if (ok && (!best || e < best.e)) best = { e, i, j }; } if (best) { full.push([best.i, best.j, best.i + w, best.j + 1]); return [best.i, best.j]; } } return null; };
+  return kinds.map(k => [k, k === 'szelkut' ? near(9, 10, 1) : k === 'mehes' ? near(S.bare[0] + S.bare[2] / 2 - 1, S.bare[1] + S.bare[3] + 1, 2) : S[k]]).filter(q => q[1]);
+}
 export const lands = Object.keys(LAND), landOf = seed => seed ? lands[mix(seed, 3) % lands.length] : 'patak';
 export function setMap(seed = 0, land) { seed = Math.abs(seed | 0); if (!LAND[land]) land = landOf(seed); for (let t = 0; t < 90; t++) if (shape(seed, land, t) && (!seed || good())) return map; return shape(0, land, 0), map; }
 
