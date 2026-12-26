@@ -7,7 +7,7 @@ import { mats, matLeaf, matGlass, matGlow, depthLeaf } from '../kit.js';
 
 // tree, near: ekkora távolságoknál vált durvább változatra; grass: a fűcsomók ritkulása (távolság, kitevő, szélesedés, sűrűség)
 export const LEVEL = {
-  opt: { tree: [5.5, 16, 38], crop: [5.5, 18], near: 17, beast: [3.2, 9], grass: [4.6, 1.35, 0.45, 1], cast: 15 },
+  opt: { tree: [5.5, 16, 38], crop: [5.5, 18], near: 24, beast: [3.2, 9], grass: [4.6, 1.35, 0.45, 1], cast: 15 },
   phone: { tree: [2.4, 8, 22], crop: [2.6, 7.5], near: 11, beast: [1.8, 6], grass: [2.6, 1.4, 0.45, 0.75], cast: 7 },
 };
 export const detail = (t, skip, box, v, fn) => { Object.assign(DET, { t, skip, box, v }); const o = fn(); Object.assign(DET, { t: 1, skip: 0, box: false, v: 2 }); return o; };

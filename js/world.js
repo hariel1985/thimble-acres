@@ -8,7 +8,7 @@ import { Kit, U, mats, mesh, matGlow, matBody, reseed, rnd } from './kit.js';
 import { building, pickLod } from './models.js';
 import { bridge, NOISE } from './makett/craft.js';
 import { Forest, LEVEL } from './makett/pool.js';
-import { Turf, MAP, X, mapTex, groundMaterial, earthMaterial, tableMaterial } from './makett/turf.js';
+import { Turf, Meadow, MAP, X, mapTex, groundMaterial, earthMaterial, tableMaterial } from './makett/turf.js';
 import { Fields } from './makett/fields.js';
 
 const col = h => new THREE.Color(h);
@@ -42,7 +42,7 @@ export class World {
     this.tod = 0.1; this.todMode = 'auto'; this.night = 0; this.cloudy = 0; this.rainAmt = 0; this.snowAmt = 0; this.dark = 0;
     this.lod = LEVEL[q.lod || 'opt']; this.sunAt = { x: 0, z: 0, r: 21 }; this.fr = new THREE.Frustum(); this.pv = new THREE.Matrix4(); this.look = { ...this.lookNow(), first: true };
     this.lights(); this.backdrop(); this.dataMap(); this.terrain(); this.skirt(); this.water(); this.plinth(); this.bridge();
-    this.turf = new Turf(scene); this.turf.area(-HALF, HALF, -HALF, HALF); this.forest = new Forest(scene); this.refreshTrees(); this.sky(); this.fieldsInit();
+    this.turf = new Turf(scene); this.turf.area(-HALF, HALF, -HALF, HALF); this.meadow = new Meadow(scene, matBody); this.forest = new Forest(scene); this.refreshTrees(); this.sky(); this.fieldsInit();
     this.buildings = new Map();
     for (const b of sim.buildings) this.addBuilding(b, true);
     this.plots = new Plots(this); this.applySeason(1);
@@ -89,6 +89,7 @@ export class World {
       for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) if (busy(ti + p, tj + q) !== me) { const dx = Math.max(0, tileX(ti + p) - 0.5 - x, x - tileX(ti + p) - 0.5), dz = Math.max(0, tileX(tj + q) - 0.5 - z, z - tileX(tj + q) - 0.5); d = Math.min(d, Math.hypot(dx, dz)); }
       a[k * 4] = H(Math.min(this.roadBase[k], r.d + (r.soft ? 0.12 : 0))); a[k * 4 + 2] = H(me ? (s.grid[idx(ti, tj)].tiles ? -4 * d : -d) : d); }
     this.mapT.needsUpdate = true;
+    this.meadow.place((x, z) => { const c = s.cell(toTile(x), toTile(z)); return (c === null || c === 'domb' || ['fa', 'juh', 'tehen', 'mehes'].includes(c?.type)) && waterField(x, z).w > 0.45 && roadMask(x, z) > 0.35 && this.builtRoad(x, z).d > 0.25; }, (x, z) => Math.min(roadMask(x, z), this.builtRoad(x, z).d), height);
   }
   terrain() {
     const seg = N * 4, n = seg + 1, pos = new Float32Array(n * n * 3), nor = new Float32Array(n * n * 3), index = [];
@@ -314,7 +315,7 @@ export class World {
     this.flash = Math.max(0, (this.flash || 0) - dt * 3.2); this.hemi.intensity += this.flash * 3.5;
     U.uSunC.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.5 * (1 - this.night * 0.7)); const nite = col('#2b3164'), dk = Math.max(this.night * 0.88, this.dark * 0.36);
     this.bg.uTop.value.copy(this.look.top).lerp(nite, dk); this.bg.uLow.value.copy(this.look.low).lerp(col('#171a3c'), dk); this.dusk = smooth(0.62, 0.74, this.tod) * smooth(0.83, 0.77, this.tod) * (1 - this.dark); this.bg.uTop.value.lerp(col('#e0b596'), this.dusk * 0.7); this.bg.uLow.value.lerp(col('#cf9a80'), this.dusk * 0.7); this.bg.uTop.value.addScalar(this.flash * 0.25); U.uSky.value.copy(this.bg.uTop.value).lerp(WHITE, 0.72 * (1 - this.dusk * 0.6) * (1 - this.night * 0.8)); U.uSun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity * (1 - this.night * 0.6));
-    matGlow.emissiveIntensity = this.night * 3.2 + this.dark * 0.25; for (const l of this.lamps) l.intensity = this.night * 5.5;
+    matGlow.emissiveIntensity = this.night * 3.2 + this.dark * 0.09; for (const l of this.lamps) l.intensity = this.night * 5.5;
     this.scene.environmentIntensity = lerp(0.62, 0.17, this.night) * (1 - this.dark * 0.2) * (1 - this.dusk * 0.25);
 
     // felhők: fentről áttetszők, alulról vattaszerűek
@@ -336,6 +337,7 @@ export class World {
     if (this.dirtyTrees) { this.refreshTrees(); this.dirtyTrees = false; }
     if (this.dirtyRoad || this.dirtyGrass) { this.paintMap(); this.dirtyRoad = this.dirtyGrass = false; }
     // mi látszik, és milyen részletesen
+    for (const m of this.meadow.kinds) m.visible = this.look.bloom + (this.sim.season === 1 ? 1 : 0) > 0.3 && this.look.snow < 0.2; this.meadow.peb.visible = this.look.snow < 0.5;
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const L_ = this.lod, eye = cam.position;
     this.turf.update(eye, this.fr, L_.grass); this.forest.update(eye, this.fr, this.sunAt, L_); this.fields.update(cam, this.fr, this.sunAt, L_); for (const g of this.buildings.values()) pickLod(g, eye.distanceTo(g.position), L_.near);
     if (this.sim.season !== 3 && simDt > 0) for (const f of this.sim.fields) if (f.irrig && f.pumpOn && f.moist < 73) for (const h of this.fv.get(f)?.heads || []) if (Math.random() < dt * 26) { const a = U.uTime.value * 2.4 + h[0], v = 0.7 + Math.random() * 0.7; fx.spawn('viz', h[0], h[1], h[2], Math.cos(a) * v, 1.5, Math.sin(a) * v); }

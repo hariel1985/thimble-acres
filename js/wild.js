@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { HALF, clamp, hash, tileX, footing, waterField } from './map.js';
 import { T_CUT } from './sim.js';
-import { matProp, Kit } from './kit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { matProp } from './kit.js';
+import { Craft, reseed } from './makett/craft.js';
+import { roundBale } from './makett/houses.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color(), R = (a = 1) => (Math.random() - 0.5) * 2 * a;
 // madár: test és két szárny; a szárnyak csapkodását a függőleges nyújtás adja
@@ -20,7 +23,7 @@ export class Wild {
       vertexShader: 'uniform float uTime,uPx; varying float vB; void main(){ vec3 p = position; float s = p.x*3.7 + p.z*5.1; p += vec3(sin(uTime*0.5+s), 0.35*sin(uTime*0.8+s*1.7), cos(uTime*0.43+s*1.3))*0.45; vB = pow(max(0.0, sin(uTime*1.7 + s*2.3)), 1.6); vec4 v = modelViewMatrix*vec4(p,1.0); gl_PointSize = max(2.5, uPx*0.22/-v.z); gl_Position = projectionMatrix*v; }',
       fragmentShader: 'uniform float uA; varying float vB; void main(){ float d = length(gl_PointCoord-0.5)*2.0; float a = (exp(-d*d*5.0) - 0.006)*vB*uA; if (a < 0.004) discard; gl_FragColor = vec4(vec3(1.0,0.92,0.34)*2.6, a); }' })); this.glow.frustumCulled = false; this.glow.visible = false; this.glow.renderOrder = 6; scene.add(this.glow);
     // szalmabála a learatott búzatáblán
-    const k = new Kit(), roll = (r, h, c, x) => k.cyl(r, r, h, c, x, 0.2 - h / 2, 0, { r: [0, 0, Math.PI / 2], seg: 16, vary: 0.06 }); roll(0.2, 0.36, '#d8b968', 0); roll(0.13, 0.366, '#c4a04c', 0); roll(0.06, 0.372, '#a9843a', 0); for (const x of [-0.1, 0.1]) roll(0.203, 0.018, '#a88a44', x); this.bales = inst(k.geo(), matProp, 90, true); this.bales.receiveShadow = true; this.stubble();
+    reseed(35); const k = new Craft(); roundBale(k, 0, 0, Math.PI / 2, 0.2, 0.36); this.bales = inst(mergeGeometries(k.b.main), matProp, 90, true); this.bales.receiveShadow = true; this.stubble();
     sim.on('tile', ({ f, t }) => this.cut(f, t)).on('field', () => this.stubble()).on('fieldGone', () => this.stubble()).on('reaped', ({ f }) => this.feast(f));
   }
   // bálák: abból látszanak, hogy hol van tarló, így mentés után is ugyanott állnak

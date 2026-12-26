@@ -115,7 +115,7 @@ export class Craft {
     g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aL', new THREE.BufferAttribute(L, 3)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(n).fill(o.m ?? PAINT), 1));
     this.b[o.to || 'main'].push(g); return this;
   }
-  box(w, h, d, c, x, y, z, o = {}) { const m = Math.min(w, h, d); return this.add(m < 0.012 ? new THREE.BoxGeometry(w, h, d) : RBox(w, h, d, o.seg ?? 2, Math.min(o.bev ?? 0.012, m * 0.32)), c, { ...o, p: [x, y, z] }); }
+  box(w, h, d, c, x, y, z, o = {}) { const m = Math.min(w, h, d); return this.add(m < 0.012 ? new THREE.BoxGeometry(w, h, d) : RBox(w, h, d, o.seg ?? (m < 0.035 ? 1 : 2), Math.min(o.bev ?? 0.012, m * 0.32)), c, { ...o, p: [x, y, z] }); }
   rod(a, b, r, c, o = {}) { const A = V(...a), D = V(...b).sub(A), L = D.length(); return this.add(new THREE.CylinderGeometry(o.r2 ?? r, r, L, Math.max(3, Math.round((o.seg || 10) * DET.t))), c, { ...o, p: A.clone().addScaledVector(D, 0.5).toArray(), q: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), D.normalize()) }); }
   ball(r, c, x, y, z, o = {}) { return this.add(new THREE.SphereGeometry(r, Math.max(5, Math.round((o.seg || 16) * DET.t)), Math.max(4, Math.round((o.seg2 || 12) * DET.t))), c, { ...o, p: [x, y, z] }); }
   // side profile in (z, y), extruded across x and softly bevelled

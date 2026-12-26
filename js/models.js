@@ -1,7 +1,8 @@
 // Az összes makettdarab: épületek, gépek, állatok, növények. Minden kódból épül, külső modell nélkül.
 import * as THREE from 'three';
 import { Kit, FAR, mesh, mats, matsLive, reseed, rnd } from './kit.js';
-import { combine, barn, barnFar } from './makett/craft.js';
+import { Craft, reseed as reseedCraft, combine, barn, barnFar } from './makett/craft.js';
+import { HOUSES, sails, rotor, storkNew } from './makett/houses.js';
 import { tractor, truck } from './makett/machines.js';
 import { farmerNew } from './makett/figures.js';
 import { BEASTS } from './makett/beasts.js';
@@ -135,37 +136,25 @@ const B = {
   },
 };
 
-const sails = () => { const k = new Kit(); for (let i = 0; i < 4; i++) { const a = i * PI / 2, c = Math.cos(a), s = Math.sin(a); k.rod([0, 0, 0], [c * 1.15, s * 1.15, 0], 0.025, C.fa); for (let q = 0; q < 8; q++) { const r = 0.28 + q * 0.115; k.rod([c * r - s * 0.02, s * r + c * 0.02, 0], [c * r - s * 0.3, s * r + c * 0.3, 0.03], 0.01, C.fa2, { seg: 4 }); } k.box(0.86, 0.25, 0.012, '#efe6d2', 0, -0.125, 0); const g = k.parts.pop(); g.translate(0.69, 0.165, 0.012); g.rotateZ(a); k.parts.push(g); } k.ball(0.06, C.sotet); return mesh(k.build()); };
-const rotor = () => { const k = new Kit(); for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2; k.box(0.075, 0.26, 0.01, i % 2 ? '#eef1f2' : '#cfd6da', 0, 0.09, 0, { r: [0, 0.4, 0] }); const g = k.parts.pop(); g.rotateZ(a); k.parts.push(g); } k.ball(0.045, C.piros); k.add(new THREE.TorusGeometry(0.34, 0.008, 4, 28), '#8b9196'); return mesh(k.build()); };
-
+// közelről a makett/houses.js darabonként épített házai látszanak, távolról a fenti egyszerű alaprajzok
 const cache = {};
 const pair = (key, near, far) => cache[key] ||= [near(), far()];
-const kitPair = (key, fn, sd) => pair(key, () => { reseed(sd); const k = new Kit(); fn(k); return k.build(); }, () => { FAR.on = true; reseed(sd); const k = new Kit(); fn(k); FAR.on = false; return k.build(); });
+const housePair = type => pair(type, () => { reseedCraft(type.length * 7919 + 13); const k = new Craft(); HOUSES[type](k); return k.mesh(mats); }, () => { FAR.on = true; reseed(type.length * 7919 + 13); const k = new Kit(); B[type](k); FAR.on = false; return k.build(); });
 // közeli és távoli változat egy csoportban; a kattintás mindig az egyszerűbbet vizsgálja
 export function twoFold(g, near, far) { near.traverse(o => { o.raycast = () => {}; }); far.visible = false; g.add(near, far); g.userData.lod = [near, far]; return g; }
 export const pickLod = (g, d, at) => { const l = g.userData.lod; if (l) { l[0].visible = d < at; l[1].visible = d >= at; } };
 const group = l => { const g = new THREE.Group(); for (const m of l) { const c = new THREE.Mesh(m.geometry, m.material); c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; c.renderOrder = m.renderOrder; g.add(c); } return g; };
 export function building(type) {
-  const [a, b] = kitPair(type, B[type], type.length * 7919 + 13), near = mesh(a), far = mesh(b), g = new THREE.Group();
+  const [a, b] = housePair(type), near = group(a.children), far = mesh(b), g = new THREE.Group();
   if (type === 'tehen') { const [n, f] = pair('istallo', () => barn(mats), () => barnFar(mats)); for (const [t, q] of [[near, n], [far, f]]) { const c = group(q.children); c.position.set(0, 0, -1.15); t.add(c); } }
   twoFold(g, near, far);
-  if (type === 'malom') { const s = sails(); s.position.set(0, 1.53, 0.7); g.add(s); g.userData.anim = (t, dt, wind) => { s.rotation.z -= dt * (0.25 + wind * 0.9); }; }
-  if (type === 'szelkut') { const s = rotor(); s.position.set(0, 1.75, 0.18); g.add(s); g.userData.anim = (t, dt, wind) => { s.rotation.z -= dt * (0.8 + wind * 3); }; }
+  if (type === 'malom') { const s = sails(mats); s.position.set(0, 1.53, 0.7); g.add(s); g.userData.anim = (t, dt, wind) => { s.rotation.z -= dt * (0.25 + wind * 0.9); }; }
+  if (type === 'szelkut') { const s = rotor(mats); s.position.set(0, 1.75, 0.18); g.add(s); g.userData.anim = (t, dt, wind) => { s.rotation.z -= dt * (0.8 + wind * 3); }; }
   if (type === 'golya') { const s = stork(); s.position.set(0, 1.74, 0); s.scale.setScalar(1.1); g.add(s); g.userData.anim = (t, dt, w, season) => { s.visible = season !== 3; s.rotation.y = Math.sin(t * 0.13) * 1.5; s.userData.head.rotation.x = Math.max(0, Math.sin(t * 0.7)) * -0.9; }; }
   return g;
 }
 
-export function stork(flying) {
-  const g = new THREE.Group(), k = new Kit(), h = new Kit();
-  k.ball(0.1, '#fbfaf5', 0, 0.2, 0, { s: [0.8, 0.8, 1.45] });
-  if (flying) { k.box(0.42, 0.012, 0.13, '#fbfaf5', 0.24, 0.21, 0.02); k.box(0.42, 0.012, 0.13, '#fbfaf5', -0.24, 0.21, 0.02); k.box(0.2, 0.012, 0.16, '#23242a', 0.52, 0.21, -0.01); k.box(0.2, 0.012, 0.16, '#23242a', -0.52, 0.21, -0.01); k.rod([0.02, 0.18, -0.1], [0.02, 0.17, -0.36], 0.008, '#d8402c'); k.rod([-0.02, 0.18, -0.1], [-0.02, 0.17, -0.36], 0.008, '#d8402c'); }
-  else { k.ball(0.075, '#23242a', 0, 0.2, -0.11, { s: [0.9, 0.6, 1.3] }); k.rod([0.03, 0, 0], [0.03, 0.16, 0], 0.008, '#d8402c'); k.rod([-0.03, 0, 0], [-0.03, 0.16, 0], 0.008, '#d8402c'); }
-  h.rod([0, 0, 0], flying ? [0, 0.02, 0.18] : [0, 0.18, 0.05], 0.022, '#fbfaf5'); const [hy, hz] = flying ? [0.02, 0.19] : [0.19, 0.06];
-  h.ball(0.035, '#fbfaf5', 0, hy, hz); h.rod([0, hy, hz + 0.02], [0, hy - 0.02, hz + 0.2], 0.011, '#d8402c', { r2: 0.003 });
-  const head = mesh(h.build()); head.position.set(0, 0.24, 0.11);
-  g.add(mesh(k.build()), head); g.userData.head = head;
-  return g;
-}
+export const stork = flying => storkNew(matsLive, flying);
 
 // --- gépek ----------------------------------------------------------------
 export function vehicle(type, lvl = 1) {
