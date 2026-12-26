@@ -47,7 +47,7 @@ class Game {
     this.speed = 1; this.tool = null; this.auto = this.opt.grafika === 'auto'; const level = this.auto ? (touch ? 'alacsony' : 'magas') : this.opt.grafika;
     this.q = { ...QUALITY[level], cap: 60, dof: this.opt.dof };
     // az előző alkalommal bevált lépcső fölött eggyel próbálkozik újra
-    this.step = Math.max(touch ? TOUCH_STEP : 0, (this.opt.lepcso2 || 0) - 1); if (this.auto) this.applyStep(true);
+    this.step = Math.max(touch ? TOUCH_STEP : 0, (this.opt.lepcso3 || 0) - 1); if (this.auto) this.applyStep(true);
     this.sound = new Sound(); this.sound.on = this.opt.hang; this.sound.music = this.opt.zene;
   }
   async init(hot) {
@@ -306,8 +306,8 @@ class Game {
     const L = this.rafs ||= []; L.push(d); let sum = 0; for (const x of L) sum += x; while (L.length > 5 && sum - L[0] > 1000) sum -= L.shift();
     if (sum < 900 || L.length < 5 || t < (this.calm || (this.calm = t + 1500))) return;
     const S = [...L].sort((x, y) => x - y), n = S.length, med = S[n >> 1], saver = med > 31 && med < 36 && S[Math.floor(n * 0.85)] - S[Math.floor(n * 0.15)] < 5;   // egyenletes 30 kép/mp: energiatakarékos mód, nem lassulás
-    if (med > 22 && !saver && this.step < STEPS.length - 1) { this.step = Math.min(STEPS.length - 1, this.step + (med > 90 ? 3 : med > 45 ? 2 : 1)); this.opt.lepcso2 = this.step; store.set(OPT, this.opt); this.applyStep(); this.calm = t + 1000; L.length = 0; }
-    else if (med < 18.5 && this.opt.lepcso2 !== this.step && t > this.calm + 20000) { this.opt.lepcso2 = this.step; store.set(OPT, this.opt); }
+    if (med > 22 && !saver && this.step < STEPS.length - 1) { this.step = Math.min(STEPS.length - 1, this.step + (med > 90 ? 3 : med > 45 ? 2 : 1)); this.opt.lepcso3 = this.step; store.set(OPT, this.opt); this.applyStep(); this.calm = t + 1000; L.length = 0; }
+    else if (med < 18.5 && this.opt.lepcso3 !== this.step && t > this.calm + 20000) { this.opt.lepcso3 = this.step; store.set(OPT, this.opt); }
   }
 }
 
