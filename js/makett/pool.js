@@ -1,7 +1,8 @@
 // Részletesség távolság szerint: minden ismétlődő darabból csak az látszik, ami a képen van, és csak olyan részletesen, amennyire kell.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DET, broadleaf, poplar } from './craft.js';
+import { broadleaf, poplar } from './craft.js';
+import { detail } from './lod.js';
 import { fruitTree, fir, bush, vine } from './flora.js';
 import { mats, matLeaf, matGlass, matGlow, depthLeaf } from '../kit.js';
 
@@ -10,7 +11,6 @@ export const LEVEL = {
   opt: { tree: [5.5, 16, 38], crop: [5.5, 18], near: 24, beast: [3.2, 9], grass: [4.6, 1.35, 0.45, 1], cast: 15 },
   phone: { tree: [2.4, 8, 22], crop: [2.6, 7.5], near: 11, beast: [1.8, 6], grass: [2.6, 1.4, 0.45, 0.75], cast: 7 },
 };
-export const detail = (t, skip, box, v, fn) => { Object.assign(DET, { t, skip, box, v }); const o = fn(); Object.assign(DET, { t: 1, skip: 0, box: false, v: 2 }); return o; };
 // csoport -> anyagonként egy-egy háló
 export function flat(g) { const by = new Map(); g.updateMatrixWorld(true); g.traverse(m => { if (!m.isMesh) return; const q = m.geometry.clone().applyMatrix4(m.matrixWorld); by.set(m.material, by.has(m.material) ? mergeGeometries([by.get(m.material), q]) : q); }); return [...by].map(([m, q]) => [q, m]); }
 

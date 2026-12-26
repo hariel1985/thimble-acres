@@ -5,7 +5,7 @@ import { edge, owned, N, HALF, inMap, toTile, WATER_Y, height, waterField, roadM
 import { BUILDINGS } from './data.js';
 import { Plots } from './plots.js';
 import { Kit, U, mats, mesh, matGlow, matBody, reseed, rnd } from './kit.js';
-import { building, pickLod } from './models.js';
+import { building, pickLod, warmUp } from './models.js';
 import { bridge, NOISE } from './makett/craft.js';
 import { Forest, LEVEL } from './makett/pool.js';
 import { Turf, Meadow, MAP, X, mapTex, groundMaterial, earthMaterial, tableMaterial } from './makett/turf.js';
@@ -45,7 +45,7 @@ export class World {
     this.turf = new Turf(scene); this.turf.area(-HALF, HALF, -HALF, HALF); this.meadow = new Meadow(scene, matBody); this.forest = new Forest(scene); this.refreshTrees(); this.sky(); this.fieldsInit();
     this.buildings = new Map();
     for (const b of sim.buildings) this.addBuilding(b, true);
-    this.plots = new Plots(this); this.applySeason(1);
+    this.warm = warmUp(); this.warmT = 4; scene.add(this.warm); this.plots = new Plots(this); this.applySeason(1);
     sim.on('buildingNew', ({ b, quiet }) => this.addBuilding(b, quiet)).on('buildingGone', b => this.dropBuilding(b)).on('buildingDone', b => this.finish(b));
     const road = () => this.dirtyRoad = this.dirtyGrass = true; sim.on('road', road).on('roadNew', road); if (sim.roads.size || sim.roadJobs.length) road();
   }
@@ -337,9 +337,10 @@ export class World {
     if (this.dirtyTrees) { this.refreshTrees(); this.dirtyTrees = false; }
     if (this.dirtyRoad || this.dirtyGrass) { this.paintMap(); this.dirtyRoad = this.dirtyGrass = false; }
     // mi látszik, és milyen részletesen
+    if (this.warm && --this.warmT < 0) { this.scene.remove(this.warm); this.warm = null; }
     for (const m of this.meadow.kinds) m.visible = this.look.bloom + (this.sim.season === 1 ? 1 : 0) > 0.3 && this.look.snow < 0.2; this.meadow.peb.visible = this.look.snow < 0.5;
     this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const L_ = this.lod, eye = cam.position;
-    this.turf.update(eye, this.fr, L_.grass); this.forest.update(eye, this.fr, this.sunAt, L_); this.fields.update(cam, this.fr, this.sunAt, L_); for (const g of this.buildings.values()) pickLod(g, eye.distanceTo(g.position), L_.near);
+    this.turf.update(eye, this.fr, L_.grass); this.forest.update(eye, this.fr, this.sunAt, L_); this.fields.update(cam, this.fr, this.sunAt, L_); for (const g of this.buildings.values()) pickLod(g, eye.distanceTo(g.position), L_.near, dt);
     if (this.sim.season !== 3 && simDt > 0) for (const f of this.sim.fields) if (f.irrig && f.pumpOn && f.moist < 73) for (const h of this.fv.get(f)?.heads || []) if (Math.random() < dt * 26) { const a = U.uTime.value * 2.4 + h[0], v = 0.7 + Math.random() * 0.7; fx.spawn('viz', h[0], h[1], h[2], Math.cos(a) * v, 1.5, Math.sin(a) * v); }
   }
 }

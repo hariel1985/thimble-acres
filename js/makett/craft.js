@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 export const PAINT = 0, PLASTER = 1, WOOD = 2, CLAY = 3, METAL = 4, STRAW = 5, STONE = 6, RUBBER = 7, CLOTH = 8, SKIN = 9, HIDE = 10, FUR = 11;
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
-export const DET = { v: 2, t: 1, skip: 0, box: false };     // detail of the model being built: stones, tubes, thinnest twig kept, bevels
+export const DET = { v: 2, t: 1, skip: 0, box: false, min: 0 };     // detail of the model being built: stones, tubes, thinnest twig kept, bevels
 const RBox = (w, h, d, s, r) => DET.box ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, s, r);
 let seed = 1;
 export const reseed = s => { seed = s; };
@@ -103,6 +103,7 @@ const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(
 export class Craft {
   constructor() { this.b = { main: [], glass: [], glow: [] }; }
   add(geo, color, o = {}) {
+    if (DET.min && !o.keep) { geo.computeBoundingBox(); const b = geo.boundingBox, q = o.s ?? 1, e = [0, 1, 2].map(i => (b.max.getComponent(i) - b.min.getComponent(i)) * (Array.isArray(q) ? q[i] : q)).sort((x, y) => x - y); if (e[2] < DET.min || e[1] < DET.min * 0.26) { for (let i = 0; i < 5; i++) rnd(); return this; } }      // messziről nem látszó apróság
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     g.computeBoundingBox(); const d = g.boundingBox.getSize(V()), ax = d.x >= d.y && d.x >= d.z ? [0, 1, 2] : d.y >= d.z ? [1, 0, 2] : [2, 1, 0];
@@ -313,15 +314,4 @@ export function bridge(mats) {
   const st = ['#a39a8a', '#8d867a', '#b3a894', '#7d776d']; for (const e of [-1, 1]) for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) k.stone(rr(0.15, 0.2), 0.105, rr(0.16, 0.24), st[rnd() * 4 | 0], -0.33 + i * 0.165 + (r % 2) * 0.05 - 0.02, 0.0 - r * 0.09, e * (L / 2 - 0.02 - r * 0.045 + rr(-0.02, 0.02)));
   for (const e of [-1, 1]) for (let i = 0; i < 7; i++) { const w = rr(0.06, 0.15); k.stone(w, w * 0.7, w, st[rnd() * 4 | 0], rr(-0.55, 0.55), -0.12 - rnd() * 0.08, e * rr(0.75, 1.02)); }
   return k.mesh(mats);
-}
-
-// az istálló távolról: ugyanaz a forma és szín néhány száz háromszögből
-export function barnFar(mats) {
-  reseed(1885); const k = new Craft(), L = 3.3, D = 1.36, wall = 0.68, rise = 0.84, half = D / 2, F = half, hd = half + 0.13, S = Math.hypot(hd, rise), ang = Math.atan2(rise, hd), RL = L + 0.3, B = (w, h, d, c, x, y, z, m, o = {}) => k.add(new THREE.BoxGeometry(w, h, d), c, { p: [x, y, z], m, v: 0, ...o }), oak = '#7d5b3e', trim = '#355b8c';
-  B(L, wall, D, '#efe8d8', 0, wall / 2, 0, PLASTER, { grad: [0.02, 0.36, 0.72, 1] }); B(L + 0.05, 0.13, D + 0.05, '#968c7d', 0, 0.065, 0, STONE);
-  for (const s of [-1, 1]) { const g = new THREE.BufferGeometry(), x = s * (L / 2 + 0.008), T = [[x, wall - 0.03, half], [x, wall - 0.03, -half], [x, wall + rise - 0.06, 0]]; if (s < 0) T.reverse(); g.setAttribute('position', new THREE.Float32BufferAttribute(T.flat(), 3)); g.computeVertexNormals(); k.add(g, '#87664a', { m: WOOD, v: 0 }); B(RL, 0.032, S, '#b4583a', 0, wall + rise / 2 - 0.018, s * hd / 2, 13, { r: [s * ang, 0, 0] }); for (const q of [-1, 1]) B(0.028, 0.075, S + 0.03, oak, s * (RL / 2 - 0.012), wall + rise / 2 - 0.05, q * hd / 2, WOOD, { r: [q * ang, 0, 0] }); B(0.012, 0.26, 0.24, '#5c4431', x + s * 0.004, wall + 0.33, 0, WOOD); }
-  B(RL, 0.05, 0.085, '#ad5438', 0, wall + rise + 0.012, 0, CLAY); B(RL, 0.03, 0.035, '#8a7f70', 0, wall - 0.038, hd + 0.03, METAL);
-  B(0.84, 0.6, 0.012, '#1d1712', 0, 0.3, F + 0.006, PAINT); for (const s of [-1, 1]) B(0.06, 0.64, 0.06, oak, s * 0.44, 0.32, F + 0.02, WOOD); B(0.98, 0.075, 0.07, oak, 0, 0.64, F + 0.02, WOOD); B(0.41, 0.565, 0.025, trim, 0.205, 0.3, F + 0.03, WOOD); B(0.41, 0.565, 0.025, trim, -0.41 + 0.205 * Math.cos(0.62), 0.3, F + 0.03 + 0.205 * Math.sin(0.62), WOOD, { r: [0, -0.62, 0] });
-  for (const [x, z, a] of [[-1.05, F, 0], [1.05, F, 0], [L / 2, 0, PI / 2], [-L / 2, 0, -PI / 2]]) { const c = Math.cos(a), s = Math.sin(a), W = (w, h, d, col, u, v, m, o) => B(w, h, d, col, x + u * c + v * s, 0.42, z - u * s + v * c, m, { r: [0, a, 0], ...o }); W(0.27, 0.27, 0.02, '#e8dfca', 0, 0.01, WOOD); W(0.21, 0.21, 0.012, '#2d3d47', 0, 0.02, PAINT); for (const q of [-1, 1]) W(0.123, 0.26, 0.016, trim, q * 0.204, 0.014, WOOD); }
-  for (const [x, y, z, a] of [[-1.43, 0.085, F + 0.2, 0.08], [-1.4, 0.255, F + 0.19, -0.16], [-1.08, 0.085, F + 0.24, 0.42]]) B(0.34, 0.17, 0.19, '#cfa958', x, y, z, STRAW, { r: [0, a, 0] }); return k.mesh(mats);
 }
