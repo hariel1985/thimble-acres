@@ -10,18 +10,18 @@ const fl = v => v.toFixed(1);
 export class Post {
   constructor(r, q) {
     this.r = r; this.q = q; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.quad);
-    const u = this.u = { tC: { value: null }, tD: { value: null }, tA: { value: null }, tB: { value: null }, tG: { value: null }, uN: { value: 1 }, uF: { value: 400 }, uTan: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uGx: { value: new THREE.Vector2() }, uDir: { value: new THREE.Vector2() }, uFocus: { value: 30 }, uAper: { value: 1.4 }, uR: { value: 8 }, uNight: { value: 0 }, uDusk: { value: 0 }, uFade: { value: 0 }, uBars: { value: 0 }, uAsp: { value: 1 } };
+    const u = this.u = { tC: { value: null }, tD: { value: null }, tA: { value: null }, tB: { value: null }, tG: { value: null }, uN: { value: 1 }, uF: { value: 400 }, uTan: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() }, uGx: { value: new THREE.Vector2() }, uDir: { value: new THREE.Vector2() }, uFocus: { value: 30 }, uAper: { value: 1.4 }, uR: { value: 8 }, uNight: { value: 0 }, uDusk: { value: 0 }, uSat: { value: 1.1 }, uWarm: { value: 0 }, uFade: { value: 0 }, uBars: { value: 0 }, uAsp: { value: 1 } };
     this.mk = (f, o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 v;\n' + f, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, ...o });
     this.mBl = this.mk(LIN + `uniform sampler2D tA; uniform vec2 uPx,uDir; void main(){ float z=lin(v), s=0., w=0.; for(int i=-4;i<=4;i++){ vec2 p=v+uDir*uPx*float(i); float g=exp(-float(i*i)/9.)*max(.0001,1.-abs(lin(p)-z)/(z*.012)); s+=texture2D(tA,p).r*max(g,0.); w+=max(g,0.); } gl_FragColor=vec4(s/w); }`);
     this.mPre = this.mk(LIN + COC + SH + 'void main(){ gl_FragColor=vec4(min(shade(v),vec3(5.)),coc(lin(v))); }');
     this.mTent = this.mk('uniform sampler2D tB; uniform vec2 uPx; void main(){ vec4 c=texture2D(tB,v); vec4 s=c; float k=clamp(c.a*3.,0.,1.)*1.1; for(int i=0;i<8;i++){ float a=float(i)*.7854; s+=texture2D(tB,v+vec2(cos(a),sin(a))*uPx*k*1.2); } gl_FragColor=vec4(s.rgb/9.,c.a); }');
     this.mBri = this.mk('uniform sampler2D tB; void main(){ vec3 c=texture2D(tB,v).rgb; float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(1.3,2.8,l),1.); }');
     const blur = d => this.mk(`uniform sampler2D tG; uniform vec2 uGx; void main(){ vec2 d=${d}*uGx*2.; vec3 c=texture2D(tG,v).rgb*.2; c+=(texture2D(tG,v+d*1.4).rgb+texture2D(tG,v-d*1.4).rgb)*.2; c+=(texture2D(tG,v+d*3.3).rgb+texture2D(tG,v-d*3.3).rgb)*.13; c+=(texture2D(tG,v+d*5.6).rgb+texture2D(tG,v-d*5.6).rgb)*.07; gl_FragColor=vec4(c,1.); }`); this.mH = blur('vec2(1.,0.)'); this.mV = blur('vec2(0.,1.)');
-    this.mOut = this.mk(LIN + COC + SH + `uniform sampler2D tB,tG; uniform float uNight,uDusk,uFade,uBars,uAsp; void main(){ vec3 c=shade(v);
+    this.mOut = this.mk(LIN + COC + SH + `uniform sampler2D tB,tG; uniform float uNight,uDusk,uFade,uBars,uAsp,uSat,uWarm; void main(){ vec3 c=shade(v);
         #ifdef DOF
           vec4 b=texture2D(tB,v); float k=max(abs(coc(lin(v))),b.a); c=mix(c,b.rgb,smoothstep(.04,.22,k)); c+=texture2D(tG,v).rgb*(.10+.45*uNight+.2*uDusk);
         #endif
-        float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,1.24); c*=mix(vec3(.97,1.,1.05),vec3(1.03,1.,.96),smoothstep(.02,.5,l)); vec2 q=(v-.5)*vec2(min(uAsp,1.6)/1.6,1.); c*=1.-.26*smoothstep(.3,.85,length(q)); gl_FragColor=vec4(max(c,0.)*1.12,1.);
+        float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,uSat*1.1273); c*=mix(vec3(1.),vec3(1.14,1.,.76),uWarm); c*=mix(vec3(.97,1.,1.05),vec3(1.03,1.,.96),smoothstep(.02,.5,l)); vec2 q=(v-.5)*vec2(min(uAsp,1.6)/1.6,1.); c*=1.-.26*smoothstep(.3,.85,length(q)); gl_FragColor=vec4(max(c,0.)*1.12,1.);
         #include <tonemapping_fragment>
         gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*gl_FragColor.rgb*(3.-2.*gl_FragColor.rgb),.22);
         #include <colorspace_fragment>
